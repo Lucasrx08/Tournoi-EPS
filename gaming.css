@@ -1298,3 +1298,29 @@ html:has(dialog[open]),body:has(dialog[open]) { overflow:hidden; }
 .bracket-provisional{stroke-dasharray:4 5;opacity:.65}
 .score-entry-setup{grid-column:1/-1}
 @media(min-width:701px){.score-entry-setup .score-entry-options{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* 2.36: compact match setup and fitted tournament overview. */
+@media(min-width:900px){
+ .match-preparation{grid-template-columns:1.1fr 1fr 1fr;grid-template-areas:"rules start entry" "rules points recap";gap:10px}
+ .match-rules{grid-area:rules}.match-start{grid-area:start}.match-points{grid-area:points}
+ .score-entry-setup{grid-area:entry;grid-column:auto}.match-recap{grid-area:recap;display:flex}
+ .score-entry-setup .score-entry-options{grid-template-columns:1fr}
+ .setup-stage-4 .setup-card{padding:10px;gap:7px}
+ .setup-stage-4 .setup-card>p.small-text,.setup-stage-4 .match-recap>.small-text{display:none}
+ .setup-stage-4 .score-entry-options .choice-card{min-height:52px;padding:8px 10px}
+ .setup-stage-4 .start-options button{min-height:52px}
+ .setup-stage-4 .wizard-heading{padding-bottom:10px}
+ .setup-stage-4 .wizard-heading h1{font-size:clamp(24px,3vw,34px)}
+ .setup-stage-4 .wizard-footer{padding-top:8px}
+ .setup-stage-4 .match-recap>.setup-recap{font-size:14px}
+}
+.bracket-tools{display:flex;gap:6px;flex-wrap:wrap}
+.shell.stage-live:has(.bracket-overview){height:100dvh;max-height:100dvh;overflow:hidden}
+.content-view:has(.bracket-overview){min-height:0;overflow:hidden;flex:1}
+.bracket-overview{height:100%;gap:8px;overflow:hidden}
+.bracket-heading h2{font-size:24px}
+.bracket-scroll{position:relative;min-height:0;overflow:hidden;padding:10px;flex:1}
+.bracket-canvas{transform-origin:top left;min-width:0}
+.bracket-scroll.bracket-detail{overflow:auto}
+.bracket-overview>.small-text{font-size:12px;margin:0}
+@media(max-width:899px){.bracket-overview{height:100%}.bracket-scroll{min-height:0}.bracket-heading h2{font-size:20px}.bracket-heading p{font-size:12px}}
