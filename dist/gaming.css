@@ -1278,7 +1278,6 @@ html:has(dialog[open]),body:has(dialog[open]) { overflow:hidden; }
 .bracket-scroll{min-height:160px;max-width:100%;overflow:auto;overscroll-behavior:contain;padding:12px 8px;border:1px solid #555;border-radius:12px;flex:1}
 .bracket-canvas{position:relative;min-width:max-content}
 .bracket-round-title{position:absolute;top:0;margin:0;text-align:center;font-size:15px;line-height:26px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.bracket-lines{position:absolute;inset:0;color:#a0aa91;pointer-events:none}
 .bracket-match{position:absolute;display:grid;grid-template-rows:22px minmax(0,1fr) minmax(0,1fr);border:1px solid #64695f;border-radius:9px;background:#292b28;color:#f5f5f3;overflow:hidden;box-sizing:border-box}
 .bracket-match>header{display:flex;align-items:center;justify-content:space-between;gap:5px;background:#3b4037;padding:3px 7px;font-size:10px;line-height:1.15}
 .bracket-match>header>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -1295,7 +1294,6 @@ html:has(dialog[open]),body:has(dialog[open]) { overflow:hidden; }
 .projection-layout .bracket-scroll{min-height:0}
 @media(max-width:700px){.shell .tournament-heading .nav-tabs{width:100%}.shell .nav-tabs button{flex:1 1 auto;min-height:44px}.bracket-scroll{min-height:300px}.bracket-overview{height:auto}.shell .court-foot button{font-size:12px}}
 
-.bracket-provisional{stroke-dasharray:4 5;opacity:.65}
 .score-entry-setup{grid-column:1/-1}
 @media(min-width:701px){.score-entry-setup .score-entry-options{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
@@ -1324,17 +1322,3 @@ html:has(dialog[open]),body:has(dialog[open]) { overflow:hidden; }
 .bracket-scroll.bracket-detail{overflow:auto}
 .bracket-overview>.small-text{font-size:12px;margin:0}
 @media(max-width:899px){.bracket-overview{height:100%}.bracket-scroll{min-height:0}.bracket-heading h2{font-size:20px}.bracket-heading p{font-size:12px}}
-
-/* Independent curves: no shared vertical trunk between unrelated participants. */
-.bracket-lines{overflow:visible}
-.bracket-link{fill:none;color:var(--link-color)}
-.bracket-link-halo{stroke:#eeede6;stroke-width:5;stroke-linecap:round}
-.bracket-link-line{stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-.bracket-loss .bracket-link-line{stroke-dasharray:5 3}
-.bracket-link circle{fill:currentColor;stroke:none}
-.bracket-canvas[data-player]:not([data-player=""]) .bracket-link:not(.bracket-highlight){opacity:.07}
-.bracket-canvas[data-player]:not([data-player=""]) .bracket-side:not(.bracket-highlight){opacity:.35}
-.bracket-link.bracket-highlight .bracket-link-line{stroke-width:3.5}
-.bracket-side.bracket-highlight{background:#d9f85c24;opacity:1}
-.shell .bracket-side button{display:block;width:100%;max-width:100%;min-height:0!important;height:100%;padding:0!important;border:0;border-radius:0;background:transparent;box-shadow:none;color:inherit;text-align:left;font:inherit;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.bracket-side button:hover,.bracket-side button:focus-visible{text-decoration:underline;outline:2px solid var(--lime);outline-offset:-2px}
