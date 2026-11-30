@@ -572,3 +572,20 @@ test('Raquettes : tableau général accessible et futurs qualifiés non inventé
 });
 
 test('Réglages : choix conservé sans changement du score ou des identités',async()=>{const r=runtime();open(r,fixture('table',4,2));const before=r.run('JSON.stringify(tourney().teams)');await r.action('settings');assert.ok(r.node('modal').innerHTML.includes('Saisie des scores'));await r.action('live-score-entry',{id:'final'});assert.equal(r.run('tourney().config.scoreEntry'),'final');assert.equal(r.run('JSON.stringify(tourney().teams)'),before);const restored=runtime(r.memory.get('EPS_TOURNOIS_V1'));assert.equal(restored.run('tourney().config.scoreEntry'),'final');});
+
+test('Tableau double élimination : les traits rejoignent la ligne du bon joueur',async()=>{
+ const r=runtime();open(r,fixture('table',30,12,{formula:'double',endMode:'free'}));
+ r.run("for(let pass=0;pass<3;pass++){while(!E.current(tourney()).matches.every(E.done)){for(const m of E.current(tourney()).matches)if(!E.done(m))E.correctScore(tourney(),m.id,11,4);}E.advance(tourney());}render()");
+ await r.action('bracket');const html=r.html(),matches=r.run('E.allMatches(tourney())');
+ const paths=[...html.matchAll(/data-from="([^"]+)" data-to="([^"]+)" data-side="([01])" d="M([\d.]+) ([\d.]+) H[\d.]+ V([\d.]+) H[\d.]+"/g)];
+ assert.ok(paths.length>20);
+ for(const [,from,to,side,,sourceY,targetY]of paths){const src=matches.find(m=>m.id===from),dest=matches.find(m=>m.id===to),ids=Number(side)===0?dest.a:dest.b;assert.ok(E.entrants(src).some(id=>ids.includes(id)));const intervening=matches.filter(m=>m.stage>src.stage&&m.stage<dest.stage&&m.status==='done'&&E.entrants(m).some(id=>ids.includes(id)));assert.equal(intervening.length,0);assert.notEqual(Number(sourceY)%1,0);assert.notEqual(Number(targetY)%1,0);}
+ assert.ok(html.includes('data-action="bracket-fit"'));assert.ok(html.includes('data-action="bracket-detail"'));
+});
+
+test('Tableau : ajustement aux dimensions disponibles et agrandissement',()=>{
+ const r=runtime(),box={clientWidth:800,clientHeight:400,classList:{toggle(){}}},canvas={style:{width:'1200px',height:'1600px'}};
+ r.node('app').querySelector=selector=>selector==='.bracket-scroll'?box:canvas;
+ r.run('fitBracket()');assert.equal(canvas.style.transform,'scale(0.2375)');
+ r.run('fitBracket(true)');assert.equal(canvas.style.transform,'scale(1)');
+});
