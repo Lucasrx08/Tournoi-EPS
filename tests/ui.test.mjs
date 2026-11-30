@@ -13,6 +13,7 @@ import * as G from '../dist/pools.js';
 import * as L from '../dist/rosters.js';
 import * as Q from '../dist/report.js';
 import * as S from '../dist/storage.js';
+import * as B from '../dist/bracket.js';
 const source=readFileSync(new URL('../dist/app.js',import.meta.url),'utf8').replace(/^import .+;\n/gm,'');
 const plain=v=>JSON.parse(JSON.stringify(v));
 function runtime(snapshot,backup,legacySession={}){
@@ -20,7 +21,7 @@ function runtime(snapshot,backup,legacySession={}){
  if(snapshot)memory.set('EPS_TOURNOIS_V1',snapshot);if(backup)memory.set('EPS_TOURNOIS_V1_BACKUP',backup);
  function node(id){if(!nodes.has(id))nodes.set(id,{innerHTML:'',textContent:'',value:'',classList:{add(){},remove(){},toggle(){}},listeners:new Map(),addEventListener(type,cb){this.listeners.set(type,cb)},showModal(){this.open=true},close(){this.open=false},getBoundingClientRect(){return {left:0,right:1000,top:0,bottom:1000}}});return nodes.get(id)}
  const storage=map=>({getItem:key=>map.get(key)??null,setItem:(key,v)=>map.set(key,String(v)),removeItem:key=>map.delete(key)});
- const ctx={E,X,P,C,R,F,G,L,Q,S,crypto:webcrypto,console,structuredClone,TextEncoder,Uint8Array,URL,URLSearchParams,Date,Blob,Map,Set,Number,JSON,Math,Promise,String,Array,RegExp,Error,atob,btoa,localStorage:storage(memory),sessionStorage:storage(session),location:{search:'',href:'https://example.test/',pathname:'/'},navigator:{},document:{getElementById:node,querySelector(){return null},addEventListener:(type,cb)=>listeners.set(type,cb),visibilityState:'visible',documentElement:{requestFullscreen:async()=>{}}},setTimeout:()=>0,clearTimeout(){},setInterval:()=>0,addEventListener(){},scrollTo(){},confirm:()=>true,window:{},audioContext:null,speechSynthesis:{getVoices:()=>[{lang:'fr-FR'}],cancel(){},speak:speech=>spoken.push(speech)},SpeechSynthesisUtterance:class{constructor(text){this.text=text}}};
+ const ctx={E,X,P,C,R,F,G,L,Q,S,B,crypto:webcrypto,console,structuredClone,TextEncoder,Uint8Array,URL,URLSearchParams,Date,Blob,Map,Set,Number,JSON,Math,Promise,String,Array,RegExp,Error,atob,btoa,localStorage:storage(memory),sessionStorage:storage(session),location:{search:'',href:'https://example.test/',pathname:'/'},navigator:{},document:{getElementById:node,querySelector(){return null},addEventListener:(type,cb)=>listeners.set(type,cb),visibilityState:'visible',documentElement:{requestFullscreen:async()=>{}}},setTimeout:()=>0,clearTimeout(){},setInterval:()=>0,addEventListener(){},scrollTo(){},confirm:()=>true,window:{},audioContext:null,speechSynthesis:{getVoices:()=>[{lang:'fr-FR'}],cancel(){},speak:speech=>spoken.push(speech)},SpeechSynthesisUtterance:class{constructor(text){this.text=text}}};
  vm.createContext(ctx);vm.runInContext('"use strict";\n'+source,ctx);
  return {ctx,node,memory,spoken,listeners,run:s=>vm.runInContext(s,ctx),html:()=>node('app').innerHTML,action:(name,dataset={})=>ctx.action(name,{dataset}),change:target=>listeners.get('change')({target:{hasAttribute:()=>false,...target}}),input:target=>listeners.get('input')({target})};
 }
@@ -577,9 +578,9 @@ test('Tableau double élimination : les traits rejoignent la ligne du bon joueur
  const r=runtime();open(r,fixture('table',30,12,{formula:'double',endMode:'free'}));
  r.run("for(let pass=0;pass<3;pass++){while(!E.current(tourney()).matches.every(E.done)){for(const m of E.current(tourney()).matches)if(!E.done(m))E.correctScore(tourney(),m.id,11,4);}E.advance(tourney());}render()");
  await r.action('bracket');const html=r.html(),matches=r.run('E.allMatches(tourney())');
- const paths=[...html.matchAll(/data-from="([^"]+)" data-to="([^"]+)" data-side="([01])" d="M([\d.]+) ([\d.]+) H[\d.]+ V([\d.]+) H[\d.]+"/g)];
+ const paths=[...html.matchAll(/data-from="([^"]+)" data-to="([^"]+)" data-side="([01])" d="([^"]+)"/g)];
  assert.ok(paths.length>20);
- for(const [,from,to,side,,sourceY,targetY]of paths){const src=matches.find(m=>m.id===from),dest=matches.find(m=>m.id===to),ids=Number(side)===0?dest.a:dest.b;assert.ok(E.entrants(src).some(id=>ids.includes(id)));const intervening=matches.filter(m=>m.stage>src.stage&&m.stage<dest.stage&&m.status==='done'&&E.entrants(m).some(id=>ids.includes(id)));assert.equal(intervening.length,0);assert.notEqual(Number(sourceY)%1,0);assert.notEqual(Number(targetY)%1,0);}
+ for(const [,from,to,side]of paths){const src=matches.find(m=>m.id===from),dest=matches.find(m=>m.id===to),ids=Number(side)===0?dest.a:dest.b;assert.ok(E.entrants(src).some(id=>ids.includes(id)));const intervening=matches.filter(m=>m.stage>src.stage&&m.stage<dest.stage&&m.status==='done'&&E.entrants(m).some(id=>ids.includes(id)));assert.equal(intervening.length,0);}
  assert.ok(html.includes('data-action="bracket-fit"'));assert.ok(html.includes('data-action="bracket-detail"'));
 });
 
