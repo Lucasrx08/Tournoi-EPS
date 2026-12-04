@@ -1322,3 +1322,34 @@ html:has(dialog[open]),body:has(dialog[open]) { overflow:hidden; }
 .bracket-scroll.bracket-detail{overflow:auto}
 .bracket-overview>.small-text{font-size:12px;margin:0}
 @media(max-width:899px){.bracket-overview{height:100%}.bracket-scroll{min-height:0}.bracket-heading h2{font-size:20px}.bracket-heading p{font-size:12px}}
+
+/* Match controls reserve their own columns and never overlap the score. */
+.shell .courts-grid .score-team:has(.score-controls){display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(36px,1fr) auto;min-width:0;gap:4px}
+.shell .courts-grid .score-team .score-controls{position:static;inset:auto;grid-column:1;grid-row:3;display:flex;flex-wrap:wrap;justify-content:center;align-self:stretch;min-width:0;gap:4px}
+.shell .courts-grid .score-controls button{position:static!important;inset:auto!important;grid-column:auto!important;grid-row:auto!important;flex:0 0 auto;min-width:32px;max-width:100%;margin:0}
+.shell .courts-grid.dense .score-team:has(.score-controls){grid-template-columns:minmax(64px,1fr) 44px auto;grid-template-rows:minmax(44px,1fr);gap:6px;min-height:44px}
+.shell .courts-grid.dense .score-team .side-identity{grid-column:1;grid-row:1;min-width:0}
+.shell .courts-grid.dense .score-team .score-value{grid-column:2;grid-row:1;min-width:0;font-size:30px;justify-self:center;position:static}
+.shell .courts-grid.dense .score-team .score-controls{grid-column:3;grid-row:1;display:grid;grid-template-columns:repeat(2,32px);grid-auto-rows:32px;gap:3px;align-self:center;justify-self:end}
+.shell .courts-grid.dense .score-controls .minus,.shell .courts-grid.dense .score-controls .score-add{width:32px;height:32px;min-height:32px;padding:0;font-size:18px}
+.shell .courts-grid.dense .score-controls .bonus-score{grid-column:1/-1!important;width:auto;min-height:30px;font-size:12px;padding:2px}
+.shell .courts-grid.dense .score-team:has(.bonus-score){min-height:70px}
+.shell .courts-grid.dense .score-row:has(.bonus-score){min-height:148px}
+.automatic-clock.clock-match{background:#16643b;border-color:#1e8c50;color:white}
+.automatic-clock.clock-rest{background:#a22c33;border-color:#d23e46;color:white}
+.shell .automatic-clock .clock-value,.shell .automatic-clock .clock-caption span,.shell .automatic-clock .clock-caption h2{color:white}
+.pending-scores{display:flex;gap:8px;align-items:center;padding:8px 12px;border:1px solid #c44747;background:#fff0eb;border-radius:8px;min-width:0}
+.pending-scores>strong{font-size:14px;flex-shrink:0}.pending-scores>div{display:flex;gap:6px;overflow-x:auto;min-width:0}.pending-scores button{white-space:nowrap!important;flex-shrink:0}
+.gym:has(.pending-scores){grid-template-rows:auto auto minmax(0,1fr)}
+.tournament-settings{flex-shrink:0}.topbar:has(.tournament-settings) .brand{margin-right:auto}
+#modal.score-dialog[open]{position:fixed;inset:auto;top:calc(var(--visual-top,0px) + 8px);left:0;right:0;margin:0 auto;width:min(600px,calc(100vw - 16px));max-width:calc(100vw - 16px);max-height:calc(var(--visual-height,100dvh) - 16px);display:flex;flex-direction:column;overflow:hidden;padding:14px;box-sizing:border-box}
+#modal.score-dialog .modal-header{flex-shrink:0;margin-bottom:8px;padding-bottom:8px}#modal.score-dialog h2{font-size:24px}
+#modal.score-dialog .modal-content{min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:0 2px 6px;flex:1}
+#modal.score-dialog .modal-footer{flex-shrink:0;position:sticky;bottom:0;padding:8px 0 0;margin-top:8px;background:inherit}
+#modal.score-dialog .score-dialog-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+#modal.score-dialog .score-dialog-fields .field>span{font-size:16px;line-height:1.2;overflow-wrap:anywhere;min-height:38px}
+#modal.score-dialog .score-dialog-fields input{width:100%;min-width:0;height:58px;font-size:32px;font-weight:800;text-align:center;padding:6px;box-sizing:border-box}
+#modal.score-dialog .modal-purpose,#modal.score-dialog .result-confirmation{display:none}
+#modal.score-dialog .match-result-context{font-size:14px;line-height:1.3;margin:0 0 10px}
+.elimination-band-title{position:absolute;margin:0;font-size:22px;border-bottom:2px solid #9fa58d;min-width:244px;line-height:1.2}
+@media(max-width:700px){#modal.score-dialog[open]{padding:10px}#modal.score-dialog .score-dialog-fields input{height:50px;font-size:28px}.pending-scores{flex-direction:column;align-items:stretch}.shell .courts-grid:not(.dense) .score-controls .score-add,.shell .courts-grid:not(.dense) .score-controls .minus{width:40px;height:36px;min-height:36px;font-size:20px}}
