@@ -1,0 +1,35 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as E from '../dist/engine.js';
+const make=(c={},n=6)=>E.newTournament({sport:'handball',formula:'rr',courtCount:3,endMode:'time',sync:'common',duration:240,breakSeconds:90,scoreEntry:'final',autoRotate:true,...c},E.makeTeams(n));
+test('4 minutes vertes, 90 secondes rouges, rotation suivante sans saisie inventée',()=>{
+ const t=make();E.startAll(t,1000);assert.equal(t.sequence.phase,'match');E.tick(t,240999);assert.equal(t.roundIndex,0);
+ const events=E.tick(t,241000);assert.ok(events.includes('rest'));assert.equal(t.sequence.phase,'rest');assert.equal(t.sequence.deadline,331000);assert.ok(E.current(t).matches.every(m=>m.status==='awaiting_score'));
+ E.tick(t,330999);assert.equal(t.roundIndex,0);assert.ok(E.tick(t,331000).includes('start'));assert.equal(t.roundIndex,1);assert.equal(t.sequence.phase,'match');assert.ok(E.current(t).matches.every(m=>m.status==='live'));
+ assert.ok(t.rotations[0].matches.every(m=>m.status==='awaiting_score'));const m=t.rotations[0].matches[0];E.correctScore(t,m.id,7,5);assert.equal(t.roundIndex,1);assert.equal(E.standings(t).filter(s=>s.played).length,2);
+});
+test('Pause du repos et reprise après restauration conservent les secondes restantes',()=>{
+ const t=make();E.startAll(t,1000);E.tick(t,241000);E.pauseAll(t,260000);assert.equal(t.sequence.remaining,71000);
+ const copy=JSON.parse(JSON.stringify(t));E.tick(copy,800000);assert.equal(copy.roundIndex,0);E.startAll(copy,900000);E.tick(copy,970999);assert.equal(copy.roundIndex,0);E.tick(copy,971000);assert.equal(copy.roundIndex,1);
+});
+test('Des appels retardés au chrono suivent les échéances sans décaler les rotations',()=>{
+ const t=make();E.startAll(t,1000);E.tick(t,670000);assert.equal(t.roundIndex,2);assert.equal(t.sequence.deadline,901000);assert.equal(t.rotations[0].matches[0].status,'awaiting_score');assert.equal(t.rotations[1].matches[0].status,'awaiting_score');
+});
+test('Dernière rotation : attendre les vrais résultats avant le classement final',()=>{
+ const t=make({},2);E.startAll(t,1000);E.tick(t,331000);assert.equal(t.completed,false);assert.equal(t.sequence.phase,'waiting');E.correctScore(t,E.current(t).matches[0].id,4,2);assert.ok(E.tick(t,332000).includes('complete'));assert.ok(t.completed);
+});
+test('Tableau éliminatoire : le repos écoulé attend les vainqueurs avant de démarrer',()=>{
+ const t=make({formula:'knockout'},4);E.startAll(t,1000);E.tick(t,331000);assert.equal(t.sequence.phase,'waiting');assert.equal(t.roundIndex,0);for(const m of E.current(t).matches)E.correctScore(t,m.id,5,2);E.tick(t,350000);assert.equal(t.roundIndex,1);assert.equal(t.sequence.phase,'match');assert.equal(t.sequence.deadline,590000);
+});
+test('Temps et repos modifiables pendant le tournoi, sans réinitialiser les scores',()=>{
+ const t=make({scoreEntry:'live'});E.startAll(t,1000);const m=E.current(t).matches[0];E.changeScore(t,m,'a',5,2000);E.updateTiming(t,300,120,true,20000);assert.equal(t.sequence.deadline,301000);assert.equal(m.scoreA,5);E.tick(t,301000);assert.equal(t.sequence.deadline,421000);E.updateTiming(t,300,90,true,310000);assert.equal(t.sequence.deadline,391000);
+});
+test('Corriger pendant le match conserve son état et son échéance',()=>{const t=make({scoreEntry:'live'});E.startAll(t,1000);const m=E.current(t).matches[0],deadline=m.clock.deadline;E.replaceLiveScore(t,m.id,7,3);assert.equal(m.status,'live');assert.equal(m.clock.deadline,deadline);assert.equal(m.scoreA,7);assert.throws(()=>E.replaceLiveScore(t,m.id,-1,0));});
+test('6 terrains / 10 équipes : chaque rotation utilise uniquement les cinq premiers',()=>{const t=make({courtCount:6},10),allowed=new Set(t.courts.slice(0,5).map(c=>c.id));for(const r of t.rotations){assert.equal(r.matches.length,5);assert.ok(r.matches.every(m=>allowed.has(m.courtId)));}});
+for(const formula of['knockout','double'])for(const n of[2,3,5,8,16,30])test(`Tableau ${formula}, ${n} joueurs : dépendances fixes et élimination exacte`,()=>{
+ const t=make({formula,autoRotate:false,endMode:'free'},n);let count=0;
+ while(!t.completed){assert.ok(count++<100);const ms=E.current(t).matches;assert.equal(new Set(ms.flatMap(E.entrants)).size,ms.flatMap(E.entrants).length);for(const m of ms)if(!E.done(m))E.correctScore(t,m.id,count%2?7:2,count%2?2:7);E.advance(t);}
+ assert.equal(E.allMatches(t).length,formula==='knockout'?n-1:2*n-2+(t.engine.elimination.nodes.at(-1).skipped?0:1));
+ const champion=Object.keys(t.engine.placements).find(id=>t.engine.placements[id]===1);assert.ok(champion);
+ for(const x of t.teams){const losses=E.allMatches(t).filter(m=>E.entrants(m).includes(x.id)&&(m.scoreA>m.scoreB?m.b:m.a).includes(x.id)).length;assert.equal(x.id===champion?losses< (formula==='double'?2:1):losses===(formula==='double'?2:1),true);}
+});

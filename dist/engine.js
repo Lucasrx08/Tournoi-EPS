@@ -1,4 +1,5 @@
 import * as G from './pools.js';
+import * as K from './elimination.js';
 export const COLORS=['#315ae8','#e0556c','#258d69','#c09614','#8355bc','#d77428','#bc4e92','#218d9c','#485762','#8b704d','#606bbc','#669331'];
 export const SPORTS={
  basket:{name:'Basket-ball',icon:'basketball',formats:[['3x3','3 contre 3',3,'half',11],['5x5','5 contre 5',5,'basket',21],['custom','Personnalisé',3,'basket',11]]},
@@ -39,7 +40,7 @@ function pack(pending,cap,last,index){cap=Math.min(cap,pending.length);let best=
 }
 export function schedule(t,pairs,logical=null,stage=0){const courts=t.courts.filter(c=>c.available);if(!courts.length)throw Error('Il faut au moins un terrain disponible.');let batches=[];
  if(logical&&logical.every(r=>r.length<=courts.length))batches=logical.filter(r=>r.length);else{const pending=pairs.slice(),last=new Map();while(pending.length){const choice=pack(pending,courts.length,last,batches.length);if(!choice.length)throw Error('Rencontre invalide.');batches.push(choice);for(const p of choice){pending.splice(pending.indexOf(p),1);[...ids(p.a),...ids(p.b)].forEach(id=>last.set(id,batches.length))}}}
- const use=new Map();for(const b of batches){const available=courts.slice();const matches=b.map(p=>{available.sort((a,b)=>[...ids(p.a),...ids(p.b)].reduce((n,id)=>n+(use.get(id+'|'+a.id)??0)-(use.get(id+'|'+b.id)??0),0));const c=available.shift();[...ids(p.a),...ids(p.b)].forEach(id=>use.set(id+'|'+c.id,(use.get(id+'|'+c.id)??0)+1));return match(p,c,stage)});t.rotations.push({id:uid(),number:t.rotations.length+1,stage,matches,clock:clock(t.config.duration*1000)})}
+ const use=new Map();for(const b of batches){const available=courts.slice(0,b.length);const matches=b.map(p=>{available.sort((a,b)=>[...ids(p.a),...ids(p.b)].reduce((n,id)=>n+(use.get(id+'|'+a.id)??0)-(use.get(id+'|'+b.id)??0),0));const c=available.shift();[...ids(p.a),...ids(p.b)].forEach(id=>use.set(id+'|'+c.id,(use.get(id+'|'+c.id)??0)+1));return match(p,c,stage)});t.rotations.push({id:uid(),number:t.rotations.length+1,stage,matches,clock:clock(t.config.duration*1000)})}
 }
 export const COLLECTIVE_SPORTS=['handball','ultimate','basket','volley','futsal','rugby','football','custom'];
 export function sportExposure(t){
@@ -100,7 +101,8 @@ export function newTournament(config={},teams=makeTeams(8)){
   else{const assignments=G.arrange(t.teams,sizes,leveled);groups.forEach((g,i)=>g.ids=assignments[i]);}
   t.engine.groups=groups;const pairs=groups.flatMap(g=>roundRobin(g.ids).flat().map(p=>({...p,group:g.name,phase:'Poules'})));schedule(t,pairs);if(cfg.poolLegs===2)schedule(t,pairs.map(p=>({...p,a:p.b,b:p.a})));
  }
- else if(['knockout','classification'].includes(cfg.formula)){t.engine.tracks=[{ids:roster,start:1}];generateBracket(t)}
+ else if(['knockout','double'].includes(cfg.formula)){t.engine.elimination=K.create(roster,cfg.formula==='double',t.id);generateElimination(t);}
+ else if(['classification'].includes(cfg.formula)){t.engine.tracks=[{ids:roster,start:1}];generateBracket(t)}
  else if(cfg.formula==='custom'){if(!cfg.customPairs?.length)throw Error('Ajoutez les rencontres personnalisées.');const pairs=cfg.customPairs.map(p=>({a:roster[p[0]],b:roster[p[1]]}));if(pairs.some(p=>!p.a||!p.b||p.a===p.b))throw Error('Une rencontre personnalisée est invalide.');schedule(t,pairs)}
  else generateDynamic(t);
  if(cfg.chooseOpening&&cfg.openingPairs?.length)setOpeningRound(t,cfg.openingPairs);checkpoint(t);return t;
@@ -161,15 +163,16 @@ function generateDynamic(t){const type=t.config.formula,stage=++t.engine.stage;l
 export function advance(t,now=Date.now()){if(!current(t).matches.every(done))throw Error('Terminez les matchs de cette rotation.');let next=t.roundIndex+1;while(next<t.rotations.length&&!t.rotations[next].matches.length)next++;if(next<t.rotations.length){t.roundIndex=next;applyAbsences(t);return true}let generated=false;
  if(t.config.formula==='poolfinal'&&t.engine.phase==='main'){const qualifiers=t.engine.groups.flatMap(g=>standings(t,g.ids).slice(0,t.config.qualifiers).map(x=>x.id));t.engine.phase='finals';const others=t.engine.groups.flatMap(g=>standings(t,g.ids).slice(t.config.qualifiers).map(x=>x.id));t.engine.tracks=[{ids:qualifiers,start:1},...(others.length?[{ids:others,start:qualifiers.length+1}]:[])];generated=generateBracket(t)}
  else if(t.engine.balanceFinals){t.completed=true;}
+ else if(t.engine.elimination)generated=generateElimination(t);
  else if(['knockout','classification'].includes(t.config.formula)||t.engine.phase==='finals')generated=nextBracket(t);
  else if(['double','swiss','ladder','king','americano'].includes(t.config.formula))generated=generateDynamic(t);
  else t.completed=true;
  if(generated){t.roundIndex++;applyAbsences(t)}return generated;
 }
 export function startMatch(t,m,now=Date.now()){if(done(m)||m.status==='awaiting_score')return;const c=t.courts.find(c=>c.id===m.courtId);if(!c?.available)throw Error('Ce terrain est indisponible.');m.status='live';if(hasTime(t)){m.clock??=clock(t.config.duration*1000);m.clock.deadline=now+m.clock.remaining;m.clock.status='running'}record(t,'start',m.id,now)}
-export function startAll(t,now=Date.now()){if(t.completed)throw Error('Le tournoi est terminé.');const r=current(t);r.clock.status='running';r.clock.deadline=now+r.clock.remaining;for(const m of r.matches)if(!done(m))startMatch(t,m,now);record(t,'start-all',r.id,now)}
-export function pauseAll(t,now=Date.now()){const r=current(t);if(r.clock.status==='running'){r.clock.remaining=clockLeft(r.clock,now);r.clock.status='paused';r.clock.deadline=null}for(const m of r.matches)if(m.status==='live'){if(m.clock){m.clock.remaining=clockLeft(m.clock,now);m.clock.status='paused';m.clock.deadline=null}m.status='paused'}record(t,'pause',r.id,now)}
-export function addTime(t,seconds,now=Date.now()){for(const c of[current(t).clock,...current(t).matches.map(m=>m.clock).filter(Boolean)]){c.remaining=Math.max(0,c.remaining+seconds*1000);if(c.status==='running')c.deadline+=seconds*1000}record(t,'time-added',seconds,now)}
+export function startAll(t,now=Date.now()){if(t.sequence?.paused&&autoEnabled(t)){t.sequence.deadline=now+t.sequence.remaining;t.sequence.paused=false;if(t.sequence.phase!=='match')return;current(t).clock.remaining=t.sequence.remaining;}if(t.completed)throw Error('Le tournoi est terminé.');const r=current(t);r.clock.status='running';r.clock.deadline=now+r.clock.remaining;for(const m of r.matches)if(!done(m))startMatch(t,m,now);if(autoEnabled(t))t.sequence={phase:'match',deadline:r.clock.deadline,rotationId:r.id,paused:false};record(t,'start-all',r.id,now)}
+export function pauseAll(t,now=Date.now()){if(t.sequence&&!t.sequence.paused){t.sequence.remaining=Math.max(0,t.sequence.deadline-now);t.sequence.paused=true;}const r=current(t);if(r.clock.status==='running'){r.clock.remaining=clockLeft(r.clock,now);r.clock.status='paused';r.clock.deadline=null}for(const m of r.matches)if(m.status==='live'){if(m.clock){m.clock.remaining=clockLeft(m.clock,now);m.clock.status='paused';m.clock.deadline=null}m.status='paused'}record(t,'pause',r.id,now)}
+export function addTime(t,seconds,now=Date.now()){if(t.sequence){if(t.sequence.paused)t.sequence.remaining=Math.max(0,t.sequence.remaining+seconds*1000);else t.sequence.deadline+=seconds*1000;}for(const c of[current(t).clock,...current(t).matches.map(m=>m.clock).filter(Boolean)]){c.remaining=Math.max(0,c.remaining+seconds*1000);if(c.status==='running')c.deadline+=seconds*1000}record(t,'time-added',seconds,now)}
 function freeze(m,now){if(m.clock){m.clock.remaining=clockLeft(m.clock,now);m.clock.status='done';m.clock.deadline=null}}
 export function finishMatch(t,m,reason='manual',now=Date.now(),allowTie=true){if(done(m))return;const needsWinner=decisive(t),afterTime=reason==='time'||m.status==='awaiting_score'&&m.reason==='time',afterOvertime=m.pendingTieBreak==='overtime';delete m.pendingTieBreak;if(m.scoreA===m.scoreB&&allowTie&&(needsWinner||t.config.tie!=='draw')&&reason!=='forfeit'){
   m.status='live';m.tieBreak=afterTime&&!afterOvertime&&t.config.tie==='overtime'?'overtime':'golden';m.clock=m.tieBreak==='overtime'?clock(t.config.overtime*1000):null;if(m.clock){m.clock.status='running';m.clock.deadline=now+m.clock.remaining}record(t,'tie-break',m.id,now);return;
@@ -177,16 +180,16 @@ export function finishMatch(t,m,reason='manual',now=Date.now(),allowTie=true){if
 }
 export function finishAll(t,reason='manual',now=Date.now()){for(const m of current(t).matches)if(!done(m)){if(t.config.scoreEntry==='final'){if(['live','paused'].includes(m.status))awaitScore(t,m,now,reason);}else finishMatch(t,m,reason,now);}const c=current(t).clock;c.remaining=clockLeft(c,now);c.status='done';c.deadline=null;record(t,'finish-all',reason,now)}
 export function changeScore(t,m,side,delta,now=Date.now(),kind='normal'){if(!['normal','bonus'].includes(kind))throw Error('Type de point invalide.');if(m.status==='cancelled')return false;const key=side==='a'?'scoreA':'scoreB';const next=Math.max(0,Math.min(999,m[key]+delta));if(next===m[key])return false;const parts=scoreParts(t,m,side),actual=next-m[key],suffix=side==='a'?'A':'B';if(parts.normal!==null){if(actual>=0){parts[kind]+=actual;m.pointLog??=[];m.pointLog.push({side,kind,amount:actual});}else{let left=-actual;for(let i=(m.pointLog?.length??0)-1;i>=0&&left;i--){const item=m.pointLog[i];if(item.side!==side)continue;const removed=Math.min(item.amount,left,parts[item.kind]);parts[item.kind]-=removed;item.amount-=removed;left-=removed;if(!item.amount)m.pointLog.splice(i,1);}const normal=Math.min(parts.normal,left);parts.normal-=normal;left-=normal;parts.bonus=Math.max(0,parts.bonus-left);}m['normal'+suffix]=parts.normal;m['bonus'+suffix]=parts.bonus;}m[key]=next;record(t,'score',m.id,now);if(m.status==='done')return true;if(m.status==='scheduled')startMatch(t,m,now);if(m.tieBreak&&m.scoreA!==m.scoreB){finishMatch(t,m,'tie-break',now,false)}else if(hasTarget(t)&&Math.max(m.scoreA,m.scoreB)>=t.config.target&&m.scoreA!==m.scoreB){finishMatch(t,m,'target',now,false)}else return true;if(t.config.stopPolicy==='first')finishAll(t,'first-match',now);return true}
-export function tick(t,now=Date.now()){const events=[];const r=current(t);if(!r)return events;const c=r.clock;if(c.status==='running'&&hasTime(t)){const left=clockLeft(c,now);for(const s of[60,30])if(left<=s*1000&&!c.alerts.includes(s)&&t.config.duration>s){c.alerts.push(s);events.push('alert'+s)}if(left===0){c.status='done';c.remaining=0;c.deadline=null;events.push('end');if(t.config.sync==='common')for(const m of r.matches)if(!done(m)&&!m.tieBreak)endTimedMatch(t,m,now)}}
+function tickMatches(t,now=Date.now()){const events=[];const r=current(t);if(!r)return events;const c=r.clock;if(c.status==='running'&&hasTime(t)){const left=clockLeft(c,now);for(const s of[60,30])if(left<=s*1000&&!c.alerts.includes(s)&&t.config.duration>s){c.alerts.push(s);events.push('alert'+s)}if(left===0){c.status='done';c.remaining=0;c.deadline=null;events.push('end');if(t.config.sync==='common')for(const m of r.matches)if(!done(m)&&!m.tieBreak)endTimedMatch(t,m,now)}}
  for(const m of r.matches){if(m.status==='live'&&m.clock?.status==='running'){const left=clockLeft(m.clock,now);if(t.config.sync==='independent')for(const s of[60,30])if(left<=s*1000&&!m.clock.alerts.includes(s)&&t.config.duration>s){m.clock.alerts.push(s);events.push('alert'+s)}if(left===0){endTimedMatch(t,m,now);events.push(t.config.sync==='independent'?'end':'state');if(t.config.stopPolicy==='first'&&done(m))finishAll(t,'first-match',now)}}}
  if(r.matches.every(done)&&c.status==='running'){c.remaining=clockLeft(c,now);c.status='done';c.deadline=null;events.push('state')}return events;
 }
-export function resetRotation(t){for(const m of current(t).matches){m.status='scheduled';m.tieBreak=null;m.clock=null;m.reason=null}current(t).clock=clock(t.config.duration*1000);record(t,'reset-rotation',current(t).id)}
+export function resetRotation(t){delete t.sequence;for(const m of current(t).matches){m.status='scheduled';m.tieBreak=null;m.clock=null;m.reason=null}current(t).clock=clock(t.config.duration*1000);record(t,'reset-rotation',current(t).id)}
 export function correctScore(t,matchId,a,b,discardFuture=false,parts=null){
  const index=t.rotations.findIndex(r=>r.matches.some(m=>m.id===matchId));if(index<0)throw Error('Match introuvable.');if(!Number.isInteger(a)||!Number.isInteger(b)||a<0||b<0||a>999||b>999)throw Error('Scores invalides.');
  if(parts&&([parts.bonusA,parts.bonusB].some(x=>!Number.isInteger(x)||x<0)||parts.bonusA>a||parts.bonusB>b))throw Error('Les points bonus doivent être compris entre zéro et le score total.');
  const m=t.rotations[index].matches.find(m=>m.id===matchId),reportedAfterTime=m.status==='awaiting_score'&&m.reason==='time',dynamic=!['rr','pools','levels','custom','multisport','poolladder','levelsladder','melee'].includes(t.config.formula),future=t.rotations.some(r=>r.stage>m.stage),wasCompleted=t.completed;
- if(dynamic&&(future||wasCompleted)){if(future&&!discardFuture)throw Error('RECALCUL_REQUIRED');const history=t.engine.history,snapshot=history?.[m.stage];if(!snapshot)throw Error('État de l’étape introuvable.');t.rotations=t.rotations.filter(r=>r.stage<=m.stage);t.roundIndex=Math.min(index,t.rotations.length-1);t.engine={...structuredClone(snapshot),history:Object.fromEntries(Object.entries(history).filter(([key])=>Number(key)<=m.stage))};t.completed=false}
+ if(dynamic&&(future||wasCompleted)){if(future&&!discardFuture)throw Error('RECALCUL_REQUIRED');delete t.sequence;const history=t.engine.history,snapshot=history?.[m.stage];if(!snapshot)throw Error('État de l’étape introuvable.');t.rotations=t.rotations.filter(r=>r.stage<=m.stage);t.roundIndex=Math.min(index,t.rotations.length-1);t.engine={...structuredClone(snapshot),history:Object.fromEntries(Object.entries(history).filter(([key])=>Number(key)<=m.stage))};t.completed=false}
  for(const [side,value]of[['a',a],['b',b]]){const old=scoreParts(t,m,side),bonus=parts?parts['bonus'+side.toUpperCase()]:old.bonus===null?null:Math.min(old.bonus,value);m['bonus'+side.toUpperCase()]=bonus;m['normal'+side.toUpperCase()]=bonus===null?null:value-bonus;}m.pointLog=[];m.scoreA=a;m.scoreB=b;m.status='done';m.reason='corrected';m.tieBreak=null;freeze(m,Date.now());if(a===b&&(decisive(t)||t.config.tie!=='draw')){m.status='live';finishMatch(t,m,reportedAfterTime?'time':'corrected');t.roundIndex=index;t.completed=false}
  else{delete m.pendingTieBreak;if(wasCompleted&&dynamic&&!future&&t.rotations.filter(r=>r.stage===m.stage).every(r=>r.matches.every(done))){t.roundIndex=t.rotations.length-1;advance(t)}}record(t,'correct-score',m.id);return m;
 }
@@ -264,4 +267,64 @@ function scheduleMelee(t){
  t.config.individualRotation=true;t.config.playersPerSide=3;const count=Math.min(t.courts.length,Math.floor(t.teams.length/6)),groups=Array.from({length:count},(_,i)=>({name:'Groupe du terrain '+(i+1),ids:[],level:null}));let offset=0;groups.forEach((g,i)=>{const size=Math.floor(t.teams.length/count)+(i<t.teams.length%count?1:0);g.ids=t.teams.slice(offset,offset+size).map(x=>x.id);offset+=size;});t.engine.groups=groups;
  const played=new Map(t.teams.map(x=>[x.id,0])),mates=new Map();for(let r=0;r<t.config.roundCount;r++){const matches=groups.map((g,i)=>{const standard=MELEE_ROUNDS[g.ids.length];let a,b;if(standard){const row=standard[r%standard.length];a=row[0].map(n=>g.ids[n-1]);b=row[1].map(n=>g.ids[n-1]);}else{const roster=g.ids.slice().sort((a,b)=>played.get(a)-played.get(b)||((g.ids.indexOf(a)+r)%g.ids.length)-((g.ids.indexOf(b)+r)%g.ids.length)).slice(0,6),comb=[];for(let j=1;j<5;j++)for(let k=j+1;k<6;k++){const side=[roster[0],roster[j],roster[k]],other=roster.filter(id=>!side.includes(id)),cost=[side,other].reduce((sum,s)=>sum+s.reduce((n,id,x)=>n+s.slice(x+1).reduce((v,p)=>v+(mates.get([id,p].sort().join('|'))??0),0),0),0);comb.push({side,other,cost});}comb.sort((a,b)=>a.cost-b.cost);a=comb[0].side;b=comb[0].other;}
   for(const side of[a,b])for(const [j,id]of side.entries()){played.set(id,played.get(id)+1);for(const p of side.slice(j+1)){const key=[id,p].sort().join('|');mates.set(key,(mates.get(key)??0)+1);}}return match({a,b,group:g.name,groupPlayers:g.ids,phase:'À la mêlée'},t.courts[i],0);});t.rotations.push({id:uid(),number:r+1,stage:0,matches,clock:clock(t.config.duration*1000)});}
+}
+
+// Persistent wall-clock cycle. Reported scores are never invented to advance a schedule.
+export const autoEnabled=t=>!!t.config.autoRotate&&hasTime(t)&&t.config.sync==='common';
+const fixedSchedule=t=>['rr','pools','levels','custom','multisport','poolladder','levelsladder','melee'].includes(t.config.formula);
+export function tick(t,now=Date.now()){
+ if(!autoEnabled(t)||!t.sequence)return tickMatches(t,now);
+ const seq=t.sequence;if(seq.paused)return [];
+ const events=[];
+ for(let guard=0;guard<256&&!t.completed;guard++){
+  const r=current(t);
+  if(seq.phase==='match'){
+   if(now<seq.deadline){events.push(...tickMatches(t,now));break;}
+   const end=seq.deadline;events.push(...tickMatches(t,end));
+   seq.phase='rest';seq.deadline=end+t.config.breakSeconds*1000;events.push('rest');
+  }
+  if(seq.phase==='rest'||seq.phase==='waiting'){
+   if(now<seq.deadline)break;
+   const pending=r.matches.some(m=>!done(m)),next=t.rotations.slice(t.roundIndex+1).findIndex(r=>r.matches.length);
+   if(pending&&(!fixedSchedule(t)||next<0)){
+    if(seq.phase!=='waiting'){seq.phase='waiting';events.push('state');}break;
+   }
+   const start=seq.phase==='waiting'?now:seq.deadline;
+   if(pending){t.roundIndex+=next+1;applyAbsences(t);}
+   else advance(t,start);
+   if(t.completed){if(allMatches(t).some(m=>!done(m))){t.completed=false;seq.phase='waiting';break;}seq.phase='complete';events.push('complete');break;}
+   // Set a fresh duration even after a setting changed during the preceding rotation.
+   const nr=current(t);nr.clock=clock(t.config.duration*1000);startAll(t,start);
+   Object.assign(seq,t.sequence);t.sequence=seq;events.push('start');
+  }else break;
+ }
+ return [...new Set(events)];
+}
+export function updateTiming(t,duration,breakSeconds,autoRotate,now=Date.now()){
+ if(!Number.isInteger(duration)||duration<15||duration>7200||!Number.isInteger(breakSeconds)||breakSeconds<0||breakSeconds>600)throw Error('Durées invalides.');
+ const oldDuration=t.config.duration,oldBreak=t.config.breakSeconds;
+ Object.assign(t.config,{duration,breakSeconds,autoRotate:!!autoRotate});
+ for(const r of t.rotations){if(r.clock.status==='ready')r.clock=clock(duration*1000);}
+ const seq=t.sequence;
+ if(seq){const delta=((seq.phase==='match'?duration-oldDuration:breakSeconds-oldBreak))*1000;
+  if(seq.paused)seq.remaining=Math.max(0,seq.remaining+delta);else seq.deadline=Math.max(now,seq.deadline+delta);
+  if(seq.phase==='match')for(const c of[current(t).clock,...current(t).matches.map(m=>m.clock).filter(Boolean)])if(c.status==='running'){c.deadline=Math.max(now,c.deadline+delta);c.remaining=Math.max(0,c.remaining+delta);}else if(c.status==='paused')c.remaining=Math.max(0,c.remaining+delta);
+  if(!autoRotate)delete t.sequence;
+ }else if(autoEnabled(t)&&current(t).clock.status==='running')t.sequence={phase:'match',deadline:current(t).clock.deadline,rotationId:current(t).id,paused:false};
+ record(t,'timing-settings',duration,now);
+}
+export function replaceLiveScore(t,id,a,b,parts=null){
+ const m=allMatches(t).find(m=>m.id===id);if(!m||done(m)||m.status==='awaiting_score')throw Error('Cette rencontre attend un score final.');
+ if(![a,b].every(v=>Number.isInteger(v)&&v>=0&&v<=999))throw Error('Scores invalides.');
+ if(parts&&(![parts.bonusA,parts.bonusB].every(v=>Number.isInteger(v)&&v>=0)||parts.bonusA>a||parts.bonusB>b))throw Error('Points bonus invalides.');
+ for(const [side,v]of[['A',a],['B',b]]){const old=scoreParts(t,m,side.toLowerCase()),bonus=parts?parts['bonus'+side]:old.bonus===null?null:Math.min(old.bonus,v);m['score'+side]=v;m['bonus'+side]=bonus;m['normal'+side]=bonus===null?null:v-bonus;}
+ m.pointLog=[];record(t,'live-correction',m.id);
+ if(m.status==='live'&&(m.tieBreak||hasTarget(t)&&Math.max(a,b)>=t.config.target)&&a!==b)finishMatch(t,m,'corrected',Date.now(),false);
+ return m;
+}
+
+function generateElimination(t){
+ const graph=t.engine.elimination,pairs=K.ready(graph,allMatches(t));
+ if(!pairs.length){const final=graph.nodes.at(-1),winner=final.result?.winner;if(winner){t.engine.placements[winner]=1;if(final.result.loser)t.engine.placements[final.result.loser]=2;t.completed=true;}else if(graph.nodes.every(n=>n.result))t.completed=true;return false;}
+ schedule(t,pairs,null,++t.engine.stage);checkpoint(t);return true;
 }

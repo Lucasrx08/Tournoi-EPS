@@ -20,9 +20,9 @@ test('Duos : joueurs du même terrain réunis, aucun élève perdu',()=>{
 });
 test('Terrain choisi manuellement : priorité au déplacement, adversaires du tableau conservés',()=>{
  for(const formula of['rr','ladder','knockout']){
-  const teams=R.importedTeams(imported());teams[0].homeCourt=3;teams[0].courtPriority=1;
+  const teams=R.importedTeams(imported()),moved=formula==='knockout'?2:0;teams[moved].homeCourt=3;teams[moved].courtPriority=1;
   const t=E.newTournament({sport:'badminton',courtCount:3,formula},teams),ids=E.allMatches(t).map(m=>[m.id,m.a,m.b]);R.prepareStart(t);
-  assert.equal(E.current(t).matches.find(m=>E.entrants(m).includes(teams[0].id)).courtId,t.courts[2].id);consistent(t);
+  assert.equal(E.current(t).matches.find(m=>E.entrants(m).includes(teams[moved].id)).courtId,t.courts[2].id);consistent(t);
   if(formula!=='rr')assert.deepEqual(E.allMatches(t).map(m=>[m.id,m.a,m.b]),ids);
  }
 });

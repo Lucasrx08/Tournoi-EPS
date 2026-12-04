@@ -13,6 +13,7 @@ import * as G from '../dist/pools.js';
 import * as L from '../dist/rosters.js';
 import * as Q from '../dist/report.js';
 import * as S from '../dist/storage.js';
+import * as K from '../dist/elimination.js';
 const source=readFileSync(new URL('../dist/app.js',import.meta.url),'utf8').replace(/^import .+;\n/gm,'');
 const plain=v=>JSON.parse(JSON.stringify(v));
 function runtime(snapshot,backup,legacySession={}){
@@ -20,11 +21,11 @@ function runtime(snapshot,backup,legacySession={}){
  if(snapshot)memory.set('EPS_TOURNOIS_V1',snapshot);if(backup)memory.set('EPS_TOURNOIS_V1_BACKUP',backup);
  function node(id){if(!nodes.has(id))nodes.set(id,{innerHTML:'',textContent:'',value:'',classList:{add(){},remove(){},toggle(){}},listeners:new Map(),addEventListener(type,cb){this.listeners.set(type,cb)},showModal(){this.open=true},close(){this.open=false},getBoundingClientRect(){return {left:0,right:1000,top:0,bottom:1000}}});return nodes.get(id)}
  const storage=map=>({getItem:key=>map.get(key)??null,setItem:(key,v)=>map.set(key,String(v)),removeItem:key=>map.delete(key)});
- const ctx={E,X,P,C,R,F,G,L,Q,S,crypto:webcrypto,console,structuredClone,TextEncoder,Uint8Array,URL,URLSearchParams,Date,Blob,Map,Set,Number,JSON,Math,Promise,String,Array,RegExp,Error,atob,btoa,localStorage:storage(memory),sessionStorage:storage(session),location:{search:'',href:'https://example.test/',pathname:'/'},navigator:{},document:{getElementById:node,querySelector(){return null},addEventListener:(type,cb)=>listeners.set(type,cb),visibilityState:'visible',documentElement:{requestFullscreen:async()=>{}}},setTimeout:()=>0,clearTimeout(){},setInterval:()=>0,addEventListener(){},scrollTo(){},confirm:()=>true,window:{},audioContext:null,speechSynthesis:{getVoices:()=>[{lang:'fr-FR'}],cancel(){},speak:speech=>spoken.push(speech)},SpeechSynthesisUtterance:class{constructor(text){this.text=text}}};
+ const ctx={E,X,P,C,R,F,G,L,Q,S,K,crypto:webcrypto,console,structuredClone,TextEncoder,Uint8Array,URL,URLSearchParams,Date,Blob,Map,Set,Number,JSON,Math,Promise,String,Array,RegExp,Error,atob,btoa,localStorage:storage(memory),sessionStorage:storage(session),location:{search:'',href:'https://example.test/',pathname:'/'},navigator:{},document:{getElementById:node,querySelector(){return null},addEventListener:(type,cb)=>listeners.set(type,cb),visibilityState:'visible',documentElement:{requestFullscreen:async()=>{}}},setTimeout:()=>0,clearTimeout(){},setInterval:()=>0,addEventListener(){},scrollTo(){},confirm:()=>true,window:{},audioContext:null,speechSynthesis:{getVoices:()=>[{lang:'fr-FR'}],cancel(){},speak:speech=>spoken.push(speech)},SpeechSynthesisUtterance:class{constructor(text){this.text=text}}};
  vm.createContext(ctx);vm.runInContext('"use strict";\n'+source,ctx);
  return {ctx,node,memory,spoken,listeners,run:s=>vm.runInContext(s,ctx),html:()=>node('app').innerHTML,action:(name,dataset={})=>ctx.action(name,{dataset}),change:target=>listeners.get('change')({target:{hasAttribute:()=>false,...target}}),input:target=>listeners.get('input')({target})};
 }
-function fixture(sport,n,c,config={}){const t=E.newTournament({sport,courtCount:c,format:E.SPORTS[sport].formats[0][0],...config},E.makeTeams(n));return {id:E.uid(),title:'Test EPS',tournaments:[t],selectedId:t.id,pinHash:null,pinSalt:'salt',studentScores:false,audio:{enabled:false,volume:.5,sound:'buzzer',start:false,alert30:false},createdAt:0}}
+function fixture(sport,n,c,config={}){const t=E.newTournament({sport,courtCount:c,autoRotate:false,format:E.SPORTS[sport].formats[0][0],...config},E.makeTeams(n));return {id:E.uid(),title:'Test EPS',tournaments:[t],selectedId:t.id,pinHash:null,pinSalt:'salt',studentScores:false,audio:{enabled:false,volume:.5,sound:'buzzer',start:false,alert30:false},createdAt:0}}
 function snapshot(e){return JSON.stringify({schema:1,events:[e],activeId:e.id,updatedAt:0,revision:0})}
 
 test('Préparation : bandeau séparé des identités et libellé du nombre d’équipes',async()=>{
@@ -91,7 +92,7 @@ test('Création complète : quatre rubriques, identités, réglages regroupés, 
  await next(r);assert.equal(r.run('draft.step'),6);for(const label of ['Fin du match','Départ des matchs','Points du classement','Nom du tournoi'])assert.ok(r.html().includes(label));
  assert.ok(!r.html().includes('data-action="wizard-next"'));assert.ok(r.html().includes('Créer le tournoi'));assert.equal(r.node('toast').textContent,'');
  await r.action('points-settings');assert.ok(r.node('modal').innerHTML.includes('Match nul'));await r.action('close');
- await r.action('create');assert.ok(r.html().includes('Rotation <b>1</b>'));assert.equal(r.run('tourney().teams[0].name'),'Les Comètes');assert.equal(r.run('tourney().config.referees'),true);
+ await r.action('score-entry',{id:'live'});await r.action('create');assert.ok(r.html().includes('Rotation <b>1</b>'));assert.equal(r.run('tourney().teams[0].name'),'Les Comètes');assert.equal(r.run('tourney().config.referees'),true);
  await r.action('start');assert.equal(r.spoken.at(-1).text,'Jouez !');
  const match=r.run('E.current(tourney()).matches[0].id');await r.action('score',{match,side:'a',delta:'1'});await r.action('pause');assert.equal(r.run('E.current(tourney()).clock.status'),'paused');
  const restored=runtime(r.memory.get('EPS_TOURNOIS_V1'));assert.equal(restored.run('E.current(tourney()).matches[0].scoreA'),1);assert.equal(restored.run('tourney().teams[0].logo'),'data:image/png;base64,YQ==');
@@ -313,7 +314,7 @@ test('Temps regroupé : budget modifiable, durée proposée et aller-retour sans
 
 test('Raquettes : résultat saisi au clavier, classement et voisins préservés',async()=>{
  for(const sport of ['badminton','table']){
-  const r=runtime();open(r,fixture(sport,6,3,{endMode:'free'}));await r.action('start');const id=r.run('E.current(tourney()).matches[0].id');assert.ok(r.html().includes('data-action="quick-result"'));assert.ok(r.html().includes('data-action="score"'));await r.action('quick-result',{match:id});assert.ok(r.node('modal').innerHTML.includes('Enregistrer le score final'));assert.ok(r.node('modal').innerHTML.includes('inputmode="numeric"'));
+  const r=runtime();open(r,fixture(sport,6,3,{endMode:'free'}));await r.action('start');const id=r.run('E.current(tourney()).matches[0].id');assert.ok(r.html().includes('data-action="quick-result"'));assert.ok(r.html().includes('data-action="score"'));await r.action('quick-result',{match:id});assert.ok(r.node('modal').innerHTML.includes('Corriger le score'));assert.ok(r.node('modal').innerHTML.includes('inputmode="numeric"'));
   r.node('edit-score-a').value='21';r.node('edit-score-b').value='15';await r.action('save-match',{match:id,resultEntry:'quick'});assert.equal(r.run('E.current(tourney()).matches[0].scoreA'),21);assert.equal(r.run('E.current(tourney()).matches[0].scoreB'),15);assert.equal(r.run('E.current(tourney()).matches[0].status'),'done');assert.equal(r.run('E.current(tourney()).matches[1].status'),'live');assert.ok(r.run('E.standings(tourney()).some(x=>x.played===1)'));
  }
 });
@@ -568,7 +569,7 @@ test('File des rencontres : uniquement les suggestions réellement disponibles',
  const r=runtime();open(r,fixture('table',8,4,{endMode:'free',sync:'independent'}));await r.action('start');assert.equal(r.run('queueFrontier(tourney()).length'),0);assert.ok(!r.html().includes('class="waiting-match'));r.run("const m=E.current(tourney()).matches[0];m.scoreA=11;m.scoreB=7;E.finishMatch(tourney(),m);render()");assert.ok(r.run('queueFrontier(tourney()).every(x=>x.ready&&x.courts.length>0)'));
 });
 test('Raquettes : tableau général accessible et futurs qualifiés non inventés',async()=>{
- const r=runtime();open(r,fixture('table',8,4,{formula:'knockout'}));assert.ok(r.html().includes('data-action="bracket"'));await r.action('bracket');assert.ok(r.html().includes('bracket-canvas'));assert.ok(r.html().includes('Qualifié à venir'));assert.ok(r.html().includes('Finale'));
+ const r=runtime();open(r,fixture('table',8,4,{formula:'knockout'}));assert.ok(r.html().includes('data-action="bracket"'));await r.action('bracket');assert.ok(r.html().includes('bracket-canvas'));assert.ok(r.html().includes('Vainqueur W1'));assert.ok(r.html().includes('Finale'));
 });
 
 test('Réglages : choix conservé sans changement du score ou des identités',async()=>{const r=runtime();open(r,fixture('table',4,2));const before=r.run('JSON.stringify(tourney().teams)');await r.action('settings');assert.ok(r.node('modal').innerHTML.includes('Saisie des scores'));await r.action('live-score-entry',{id:'final'});assert.equal(r.run('tourney().config.scoreEntry'),'final');assert.equal(r.run('JSON.stringify(tourney().teams)'),before);const restored=runtime(r.memory.get('EPS_TOURNOIS_V1'));assert.equal(restored.run('tourney().config.scoreEntry'),'final');});
@@ -579,3 +580,19 @@ test('Tableau : ajustement aux dimensions disponibles et agrandissement',()=>{
  r.run('fitBracket()');assert.equal(canvas.style.transform,'scale(0.2375)');
  r.run('fitBracket(true)');assert.equal(canvas.style.transform,'scale(1)');
 });
+
+test('Corriger en direct ne termine pas le match et ne modifie pas son chrono',async()=>{
+ const r=runtime();open(r,fixture('table',4,2,{scoreEntry:'live',endMode:'time',autoRotate:true,duration:240,breakSeconds:90,sync:'common'}));await r.action('start');const id=r.run('E.current(tourney()).matches[0].id'),deadline=r.run('E.current(tourney()).clock.deadline');await r.action('edit-match',{match:id});r.node('edit-score-a').value='8';r.node('edit-score-b').value='5';await r.action('save-match',{match:id});assert.equal(r.run('E.current(tourney()).matches[0].status'),'live');assert.equal(r.run('E.current(tourney()).clock.deadline'),deadline);assert.equal(r.run('E.current(tourney()).matches[0].scoreA'),8);assert.ok(r.html().includes('clock-match'));
+});
+test('Changer de mode pendant le jeu conserve les scores et adapte les commandes',async()=>{
+ const r=runtime();open(r,fixture('table',4,2,{scoreEntry:'live',endMode:'time'}));await r.action('start');await r.action('score',{match:r.run('E.current(tourney()).matches[0].id'),side:'a',delta:'5'});await r.action('live-score-entry',{id:'final'});assert.equal(r.run('E.current(tourney()).matches[0].scoreA'),5);assert.ok(!r.html().includes('data-action="score"'));await r.action('live-score-entry',{id:'live'});assert.equal(r.run('E.current(tourney()).matches[0].scoreA'),5);assert.ok(r.html().includes('data-action="score"'));
+});
+test('Tableau double : principal, repêchage, finale et reset sont distincts, sans traits',async()=>{
+ const r=runtime();open(r,fixture('table',8,4,{formula:'double'}));await r.action('bracket');for(const text of ['Tableau principal','Repêchage','Grande finale','Finale décisive','Vainqueur','Perdant'])assert.ok(r.html().includes(text)||text==='Finale décisive'&&r.html().includes('Si nécessaire'));assert.ok(!r.html().includes('bracket-lines'));
+});
+
+test('Ancien tournoi au temps : reprise automatique depuis le chrono existant sans perte',()=>{
+ const e=fixture('handball',6,3,{endMode:'time',sync:'common',scoreEntry:'live'}),t=e.tournaments[0];delete t.config.autoRotate;E.startAll(t,1000);t.rotations[0].matches[0].scoreA=5;const r=runtime(snapshot(e));assert.equal(r.run('tourney().config.autoRotate'),true);assert.equal(r.run('tourney().sequence.deadline'),301000);assert.equal(r.run('E.current(tourney()).matches[0].scoreA'),5);
+});
+
+test('Une durée choisie de quatre minutes reste fixée en modifiant le repos',async()=>{const r=runtime();await r.action('pick-activity',{id:'handball'});r.run("updateDurationWheel('duration','minutes',4);updateDraftNumber('breakSeconds',90)");assert.equal(r.run('draftCfg().duration'),240);assert.equal(r.run('draftCfg().breakSeconds'),90);});
