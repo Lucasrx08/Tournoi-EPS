@@ -1362,3 +1362,9 @@ html:has(dialog[open]),body:has(dialog[open]) { overflow:hidden; }
 #modal.score-dialog .score-dialog-fields input{touch-action:manipulation}
 .shell .automatic-clock.clock-match .clock-caption h2 b,.shell .automatic-clock.clock-match .clock-caption h2 small{color:var(--ink);opacity:1}
 .shell .automatic-clock.clock-rest .clock-caption h2 b,.shell .automatic-clock.clock-rest .clock-caption h2 small{color:white;opacity:1}
+
+.settings-pages {display:grid;grid-template-columns:minmax(8rem,12rem) minmax(0,1fr);gap:1rem;align-items:start}
+.settings-pages nav {display:grid;gap:.35rem}
+.settings-pages .settings-card {min-width:0;padding:1rem}
+.settings-pages .settings-card > button {margin:.3rem}
+@media(max-width:650px){.settings-pages {grid-template-columns:1fr;gap:.5rem}.settings-pages nav {grid-template-columns:repeat(3,minmax(0,1fr))}.settings-pages nav button {padding:.45rem .15rem;font-size:.88rem}}

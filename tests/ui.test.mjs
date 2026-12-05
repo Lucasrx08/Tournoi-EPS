@@ -49,8 +49,10 @@ test('Navigation simplifiée : outils accessibles et menu fermé par Échap',asy
  const r=runtime();open(r,fixture('badminton',6,3));
  const tabs=r.html().match(/<nav class="nav-tabs"[^>]*>(.*?)<\/nav>/s)[1];
  assert.deepEqual([...tabs.matchAll(/data-action="([^"]+)"/g)].map(x=>x[1]),['courts','rank','bracket']);
- for(const name of['rotations','court-players','exports','settings','test-sound'])assert.ok(r.html().includes('data-action="'+name+'"'));
- await r.action('rotations');assert.equal(r.run('tab'),'rotations');assert.ok(r.html().includes('Rencontres et rotations'));
+ const menu=r.html().match(/<nav class="menu-popover"[^>]*>(.*?)<\/nav>/s)[1];
+ assert.deepEqual([...menu.matchAll(/data-action="([^"]+)"/g)].map(x=>x[1]),['settings','exports','new-tournament']);
+ await r.action('settings');await r.action('settings-page',{id:'people'});assert.match(r.node('modal').innerHTML,/data-action="court-players"/);
+ await r.action('settings-page',{id:'matches'});await r.action('settings-rotations');assert.equal(r.run('tab'),'rotations');assert.ok(r.html().includes('Rencontres et rotations'));
  await r.action('courts');assert.equal(r.run('tab'),'courts');
  let closed=false;r.ctx.document.querySelector=selector=>selector==='.tournament-menu[open]'?{removeAttribute(name){closed=name==='open'}}:null;
  r.listeners.get('keydown')({key:'Escape'});assert.equal(closed,true);assert.equal(r.run('E.current(tourney()).matches[0].scoreA'),0);
@@ -404,7 +406,7 @@ test('Audio : annonces en fichiers média locaux et choix de sortie AirPlay',asy
  await r.action('test-sound',{id:'start'});assert.equal(played.at(-1),'./audio/start.mp3');assert.equal(r.spoken.length,0);
  await r.action('test-sound',{id:'end'});assert.equal(played.at(-1),'./audio/end.mp3');
  let picker=false;player.webkitShowPlaybackTargetPicker=()=>picker=true;await r.action('audio-route');assert.ok(picker);
- await r.action('settings');assert.ok(r.node('modal').innerHTML.includes('Sortie AirPlay'));assert.ok(r.node('modal').innerHTML.includes('Importer une voix de départ'));
+ await r.action('settings');await r.action('settings-page',{id:'audio'});assert.ok(r.node('modal').innerHTML.includes('Sortie AirPlay'));assert.ok(r.node('modal').innerHTML.includes('Importer une voix de départ'));
 });
 
 test('Application installée : les gestes de zoom sont bloqués sans bloquer le défilement simple',()=>{
