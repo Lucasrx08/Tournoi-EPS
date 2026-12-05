@@ -1335,8 +1335,8 @@ html:has(dialog[open]),body:has(dialog[open]) { overflow:hidden; }
 .shell .courts-grid.dense .score-controls .bonus-score{grid-column:1/-1!important;width:auto;min-height:30px;font-size:12px;padding:2px}
 .shell .courts-grid.dense .score-team:has(.bonus-score){min-height:70px}
 .shell .courts-grid.dense .score-row:has(.bonus-score){min-height:148px}
-.automatic-clock.clock-match{background:#16643b;border-color:#1e8c50;color:white}
-.automatic-clock.clock-rest{background:#a22c33;border-color:#d23e46;color:white}
+.automatic-clock.clock-match{background:var(--lime);border-color:var(--lime);color:var(--ink)}
+.automatic-clock.clock-rest{background:#ff244f;border-color:#ff244f;color:white}
 .shell .automatic-clock .clock-value,.shell .automatic-clock .clock-caption span,.shell .automatic-clock .clock-caption h2{color:white}
 .pending-scores{display:flex;gap:8px;align-items:center;padding:8px 12px;border:1px solid #c44747;background:#fff0eb;border-radius:8px;min-width:0}
 .pending-scores>strong{font-size:14px;flex-shrink:0}.pending-scores>div{display:flex;gap:6px;overflow-x:auto;min-width:0}.pending-scores button{white-space:nowrap!important;flex-shrink:0}
@@ -1353,3 +1353,12 @@ html:has(dialog[open]),body:has(dialog[open]) { overflow:hidden; }
 #modal.score-dialog .match-result-context{font-size:14px;line-height:1.3;margin:0 0 10px}
 .elimination-band-title{position:absolute;margin:0;font-size:22px;border-bottom:2px solid #9fa58d;min-width:244px;line-height:1.2}
 @media(max-width:700px){#modal.score-dialog[open]{padding:10px}#modal.score-dialog .score-dialog-fields input{height:50px;font-size:28px}.pending-scores{flex-direction:column;align-items:stretch}.shell .courts-grid:not(.dense) .score-controls .score-add,.shell .courts-grid:not(.dense) .score-controls .minus{width:40px;height:36px;min-height:36px;font-size:20px}}
+
+.shell .automatic-clock.clock-match .clock-value,.shell .automatic-clock.clock-match .clock-caption span,.shell .automatic-clock.clock-match .clock-caption h2{color:var(--ink)}
+.shell .automatic-clock.clock-match .clock-controls .primary{background:var(--ink);color:var(--lime);border-color:var(--ink)}
+.independent-toolbar{display:flex;align-items:center;gap:12px;padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:var(--white);flex-wrap:wrap;min-width:0}
+.independent-toolbar>strong{font-size:16px}.independent-toolbar>span{font-size:14px;color:var(--muted);margin-right:auto}
+.topbar{position:relative;z-index:50}.tournament-menu{z-index:51}.menu-popover{z-index:52}
+#modal.score-dialog .score-dialog-fields input{touch-action:manipulation}
+.shell .automatic-clock.clock-match .clock-caption h2 b,.shell .automatic-clock.clock-match .clock-caption h2 small{color:var(--ink);opacity:1}
+.shell .automatic-clock.clock-rest .clock-caption h2 b,.shell .automatic-clock.clock-rest .clock-caption h2 small{color:white;opacity:1}

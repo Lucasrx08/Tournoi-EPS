@@ -209,11 +209,13 @@ function endTimedMatch(t,m,now){if(t.config.scoreEntry==='live'){if(m.tieBreak==
 export function awaitScore(t,m,now=Date.now(),reason='time'){if(done(m))return;m.pendingTieBreak=m.tieBreak;m.status='awaiting_score';m.reason=reason;m.tieBreak=null;freeze(m,now);record(t,'await-score',m.id,now);}
 export function courtMatch(t,id){const matches=current(t).matches.filter(m=>m.courtId===id);return matches.find(m=>!done(m))??matches.at(-1);}
 export const usesWaitingQueue=t=>t.config.sync==='independent'||!hasTime(t);
+export const respectsCourtPlan=t=>t.config.keepCourtPlan===true;
 export function waitingMatches(t){
  if(!usesWaitingQueue(t)||t.completed)return [];
  const busy=new Set(current(t).matches.filter(m=>!done(m)).flatMap(m=>[...entrants(m),...(t.config.referees?(m.refereeIds??[m.refereeId]).filter(Boolean):[])]));
  const courts=t.courts.filter(c=>c.available&&!current(t).matches.some(m=>m.courtId===c.id&&!done(m)));
- return t.rotations.slice(t.roundIndex+1).flatMap(rotation=>rotation.matches.filter(m=>m.status==='scheduled'&&m.stage===current(t).stage&&entrants(m).every(id=>team(t,id)?.active)).map(match=>{const ready=entrants(match).every(id=>!busy.has(id));return {match,rotation,ready,courts:ready?courts.filter(c=>!t.config.multisport||c.sport===match.sport):[]};}));
+ const heads=new Map();if(respectsCourtPlan(t))for(const r of t.rotations.slice(t.roundIndex+1))for(const m of r.matches)if(m.status==='scheduled'&&!heads.has(m.courtId))heads.set(m.courtId,m.id);
+ return t.rotations.slice(t.roundIndex+1).flatMap(rotation=>rotation.matches.filter(m=>m.status==='scheduled'&&m.stage===current(t).stage&&entrants(m).every(id=>team(t,id)?.active)).map(match=>{const ready=entrants(match).every(id=>!busy.has(id))&&(!respectsCourtPlan(t)||heads.get(match.courtId)===match.id);return {match,rotation,ready,courts:ready?courts.filter(c=>(!t.config.multisport||c.sport===match.sport)&&(!respectsCourtPlan(t)||c.id===match.courtId)):[]};}));
 }
 // Suggestions are previews only: each free court gets distinct, available participants.
 export function courtSuggestions(t){
