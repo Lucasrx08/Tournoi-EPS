@@ -25,7 +25,7 @@ function runtime(snapshot,backup,legacySession={}){
  vm.createContext(ctx);vm.runInContext('"use strict";\n'+source,ctx);
  return {ctx,node,memory,spoken,listeners,run:s=>vm.runInContext(s,ctx),html:()=>node('app').innerHTML,action:(name,dataset={})=>ctx.action(name,{dataset}),change:target=>listeners.get('change')({target:{hasAttribute:()=>false,...target}}),input:target=>listeners.get('input')({target})};
 }
-function fixture(sport,n,c,config={}){const t=E.newTournament({sport,courtCount:c,autoRotate:false,format:E.SPORTS[sport].formats[0][0],...config},E.makeTeams(n));return {id:E.uid(),title:'Test EPS',tournaments:[t],selectedId:t.id,pinHash:null,pinSalt:'salt',studentScores:false,audio:{enabled:false,volume:.5,sound:'buzzer',start:false,alert30:false},createdAt:0}}
+function fixture(sport,n,c,config={}){const t=E.newTournament({sport,courtCount:c,autoRotate:false,keepCourtPlan:false,format:E.SPORTS[sport].formats[0][0],...config},E.makeTeams(n));return {id:E.uid(),title:'Test EPS',tournaments:[t],selectedId:t.id,pinHash:null,pinSalt:'salt',studentScores:false,audio:{enabled:false,volume:.5,sound:'buzzer',start:false,alert30:false},createdAt:0}}
 function snapshot(e){return JSON.stringify({schema:1,events:[e],activeId:e.id,updatedAt:0,revision:0})}
 
 test('Préparation : bandeau séparé des identités et libellé du nombre d’équipes',async()=>{
@@ -596,3 +596,21 @@ test('Ancien tournoi au temps : reprise automatique depuis le chrono existant sa
 });
 
 test('Une durée choisie de quatre minutes reste fixée en modifiant le repos',async()=>{const r=runtime();await r.action('pick-activity',{id:'handball'});r.run("updateDurationWheel('duration','minutes',4);updateDraftNumber('breakSeconds',90)");assert.equal(r.run('draftCfg().duration'),240);assert.equal(r.run('draftCfg().breakSeconds'),90);});
+
+for(const endMode of ['score','free','time'])test('Départ indépendant '+endMode+' : résultat accessible en cours et en pause, sans chrono global',async()=>{
+ const r=runtime();open(r,fixture('badminton',10,3,{sync:'independent',endMode,scoreEntry:'final',target:4}));const id=r.run('E.current(tourney()).matches[0].id');await r.action('start-match',{match:id});
+ let html=r.run('courtCard(tourney(),tourney().courts[0])');assert.ok(html.includes('data-action="quick-result"'));assert.ok(!/data-action="quick-result"[^>]*disabled/.test(html));assert.ok(!r.html().includes('id="main-clock"'));
+ await r.action('pause');html=r.run('courtCard(tourney(),tourney().courts[0])');assert.ok(html.includes('▶ Reprendre'));assert.ok(html.includes('data-action="quick-result"'));
+ await r.action('quick-result',{match:id});await submitMatch(r,id,4,2);assert.equal(r.run('E.current(tourney()).matches[0].status'),'done');assert.equal(r.run('E.current(tourney()).matches[0].scoreA'),4);
+});
+test('Joueurs prêts : les rencontres sont visibles avant la libération d’un terrain',async()=>{
+ const r=runtime();open(r,fixture('badminton',20,3,{sync:'independent',endMode:'score',scoreEntry:'final'}));await r.action('start');assert.ok(r.run('queueFrontier(tourney()).length')>0);assert.ok(r.run('queueFrontier(tourney()).every(x=>x.ready&&x.courts.length===0)'));assert.ok(r.html().includes('Attente d’un terrain'));assert.ok(!r.html().includes('Remplir les terrains libres'));
+});
+test('Un seul accès aux paramètres et remplacement du zéro même après un second clic',async()=>{
+ const r=runtime();open(r,fixture('handball',6,3,{autoRotate:true}));assert.equal((r.html().match(/data-action="settings"/g)??[]).length,1);const id=r.run('E.current(tourney()).matches[0].id');await r.action('edit-match',{match:id});assert.ok(r.node('modal').innerHTML.includes('type="text" inputmode="numeric"'));let selected=0;const target={value:'0',matches:s=>s==='[data-score-input]',select:()=>selected++};await r.listeners.get('click')({target});assert.equal(selected,1);r.listeners.get('beforeinput')({target,inputType:'insertText',data:'7'});assert.equal(target.value,'');
+});
+test('Sport collectif : prochaine rotation annoncée et lancée sur le même terrain',async()=>{
+ const r=runtime();open(r,fixture('handball',10,3,{sync:'independent',endMode:'free',scoreEntry:'final',keepCourtPlan:true}));await r.action('start');const t=r.run('tourney()');assert.ok(r.html().includes('PROCHAINE ROTATION'));assert.ok(r.html().includes('data-next-court='));const before=E.allMatches(t).map(m=>[m.id,m.courtId]);
+ for(const m of E.current(t).matches)E.correctScore(t,m.id,7,3);r.run('render()');
+ const entry=E.nextAvailableMatch(t,t.courts[0].id);assert.ok(entry);assert.equal(entry.match.courtId,t.courts[0].id);const id=entry.match.id;await r.action('pull-next',{court:t.courts[0].id});assert.equal(E.courtMatch(t,t.courts[0].id).id,id);assert.deepEqual(E.allMatches(t).map(m=>[m.id,m.courtId]).sort(),before.sort());
+});

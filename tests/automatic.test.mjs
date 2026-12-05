@@ -33,3 +33,9 @@ for(const formula of['knockout','double'])for(const n of[2,3,5,8,16,30])test(`Ta
  const champion=Object.keys(t.engine.placements).find(id=>t.engine.placements[id]===1);assert.ok(champion);
  for(const x of t.teams){const losses=E.allMatches(t).filter(m=>E.entrants(m).includes(x.id)&&(m.scoreA>m.scoreB?m.b:m.a).includes(x.id)).length;assert.equal(x.id===champion?losses< (formula==='double'?2:1):losses===(formula==='double'?2:1),true);}
 });
+
+test('Planning des sports collectifs : impossible de lancer sur un autre terrain que celui annoncé',()=>{
+ const t=make({endMode:'free',sync:'independent',autoRotate:false,keepCourtPlan:true},10);for(const m of E.current(t).matches)E.correctScore(t,m.id,5,2);
+ const entries=E.waitingMatches(t).filter(x=>x.ready);assert.ok(entries.length);for(const x of entries)assert.ok(x.courts.every(c=>c.id===x.match.courtId));
+ const entry=entries[0],other=t.courts.find(c=>c.id!==entry.match.courtId);assert.throws(()=>E.pullWaitingMatch(t,entry.match.id,other.id));assert.equal(E.pullWaitingMatch(t,entry.match.id,entry.match.courtId).courtId,entry.match.courtId);
+});
