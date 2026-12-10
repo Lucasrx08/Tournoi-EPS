@@ -1368,3 +1368,8 @@ html:has(dialog[open]),body:has(dialog[open]) { overflow:hidden; }
 .settings-pages .settings-card {min-width:0;padding:1rem}
 .settings-pages .settings-card > button {margin:.3rem}
 @media(max-width:650px){.settings-pages {grid-template-columns:1fr;gap:.5rem}.settings-pages nav {grid-template-columns:repeat(3,minmax(0,1fr))}.settings-pages nav button {padding:.45rem .15rem;font-size:.88rem}}
+
+#phase-countdown:not([hidden]){position:fixed;inset:0;z-index:90;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1rem;background:var(--lime);color:#202022}
+#phase-countdown[data-phase="rest"]{background:#ff244f;color:#fff}
+#phase-countdown strong{font-size:min(65vh,65vw);line-height:.95;font-variant-numeric:tabular-nums}
+#phase-countdown small{font-size:clamp(1.5rem,5vw,4rem);font-weight:800}

@@ -395,10 +395,11 @@ test('À la mêlée : parcours dédié, trois noms par côté et classement en p
  await r.action('rank');assert.ok(r.html().includes('Points personnels'));assert.ok(r.html().includes('victoire 3 · nul 2 · défaite 1'));assert.ok(r.html().includes('class="standing-total">3'));assert.ok(!r.html().includes('Classement : victoires, points marqués, points bonus.'));
 });
 
-test('Raquettes : aucun classement global provisoire et colonnes de points bonus distinctes',async()=>{
- const r=runtime();open(r,fixture('badminton',8,4,{scoreMode:'bonus',bonusPoints:3}));await r.action('rank');
- assert.ok(!r.html().includes('Classement provisoire'));assert.ok(!r.html().includes('leader-card'));assert.ok(r.html().includes('classement général sera disponible à la fin'));
- assert.ok(r.html().includes('Bonus'));assert.ok(!r.html().includes('<th>Diff.</th>'));await r.action('ranking-details',{group:'0'});assert.ok(r.node('modal').innerHTML.includes('Points normaux'));assert.ok(r.node('modal').innerHTML.includes('Points bonus'));
+test('Championnat de raquettes : classement provisoire unique et victoires prioritaires',async()=>{
+ const r=runtime();open(r,fixture('badminton',8,4,{formula:'rr',scoreMode:'bonus',bonusPoints:3}));await r.action('rank');
+ assert.match(r.html(),/Classement provisoire/);assert.doesNotMatch(r.html(),/data-pool-boards/);
+ assert.match(r.html(),/standing-points"><b>0<.b><small>victoires/);
+ await r.action('ranking-details');assert.match(r.node('modal').innerHTML,/Points normaux/);assert.match(r.node('modal').innerHTML,/Points bonus/);
 });
 
 test('Audio : annonces en fichiers média locaux et choix de sortie AirPlay',async()=>{

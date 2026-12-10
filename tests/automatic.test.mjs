@@ -16,7 +16,7 @@ test('Des appels retardés au chrono suivent les échéances sans décaler les r
  const t=make();E.startAll(t,1000);E.tick(t,670000);assert.equal(t.roundIndex,2);assert.equal(t.sequence.deadline,901000);assert.equal(t.rotations[0].matches[0].status,'awaiting_score');assert.equal(t.rotations[1].matches[0].status,'awaiting_score');
 });
 test('Dernière rotation : attendre les vrais résultats avant le classement final',()=>{
- const t=make({},2);E.startAll(t,1000);E.tick(t,331000);assert.equal(t.completed,false);assert.equal(t.sequence.phase,'waiting');E.correctScore(t,E.current(t).matches[0].id,4,2);assert.ok(E.tick(t,332000).includes('complete'));assert.ok(t.completed);
+ const t=make({},2);E.startAll(t,1000);assert.ok(!E.tick(t,241000).includes('rest'));assert.equal(t.completed,false);assert.equal(t.sequence.phase,'waiting');E.correctScore(t,E.current(t).matches[0].id,4,2);assert.ok(E.tick(t,332000).includes('complete'));assert.ok(t.completed);
 });
 test('Tableau éliminatoire : le repos écoulé attend les vainqueurs avant de démarrer',()=>{
  const t=make({formula:'knockout'},4);E.startAll(t,1000);E.tick(t,331000);assert.equal(t.sequence.phase,'waiting');assert.equal(t.roundIndex,0);for(const m of E.current(t).matches)E.correctScore(t,m.id,5,2);E.tick(t,350000);assert.equal(t.roundIndex,1);assert.equal(t.sequence.phase,'match');assert.equal(t.sequence.deadline,590000);
@@ -38,4 +38,10 @@ test('Planning des sports collectifs : impossible de lancer sur un autre terrain
  const t=make({endMode:'free',sync:'independent',autoRotate:false,keepCourtPlan:true},10);for(const m of E.current(t).matches)E.correctScore(t,m.id,5,2);
  const entries=E.waitingMatches(t).filter(x=>x.ready);assert.ok(entries.length);for(const x of entries)assert.ok(x.courts.every(c=>c.id===x.match.courtId));
  const entry=entries[0],other=t.courts.find(c=>c.id!==entry.match.courtId);assert.throws(()=>E.pullWaitingMatch(t,entry.match.id,other.id));assert.equal(E.pullWaitingMatch(t,entry.match.id,entry.match.courtId).courtId,entry.match.courtId);
+});
+
+test('Passer le repos démarre la rotation suivante immédiatement et une seule fois',()=>{
+ const t=make();E.startAll(t,1000);E.tick(t,241000);
+ assert.ok(E.skipRest(t,242000).includes('start'));assert.equal(t.roundIndex,1);assert.equal(t.sequence.deadline,482000);
+ assert.deepEqual(E.skipRest(t,242001),[]);assert.ok(t.rotations[0].matches.every(m=>m.status==='awaiting_score'));
 });
