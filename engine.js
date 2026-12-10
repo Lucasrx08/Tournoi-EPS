@@ -274,6 +274,20 @@ function scheduleMelee(t){
 // Persistent wall-clock cycle. Reported scores are never invented to advance a schedule.
 export const autoEnabled=t=>!!t.config.autoRotate&&hasTime(t)&&t.config.sync==='common';
 const fixedSchedule=t=>['rr','pools','levels','custom','multisport','poolladder','levelsladder','melee'].includes(t.config.formula);
+function lastRotation(t){
+ if(t.roundIndex!==t.rotations.length-1)return false;
+ if(fixedSchedule(t))return true;
+ if(!current(t).matches.every(done))return false;
+ // Dynamic formats can create another round from these results.
+ const preview=JSON.parse(JSON.stringify(t));
+ advance(preview);
+ return preview.completed;
+}
+export function skipRest(t,now=Date.now()){
+ if(!autoEnabled(t)||t.sequence?.phase!=='rest')return [];
+ Object.assign(t.sequence,{paused:false,deadline:now,remaining:0});
+ return tick(t,now);
+}
 export function tick(t,now=Date.now()){
  if(!autoEnabled(t)||!t.sequence)return tickMatches(t,now);
  const seq=t.sequence;if(seq.paused)return [];
@@ -281,12 +295,13 @@ export function tick(t,now=Date.now()){
  for(let guard=0;guard<256&&!t.completed;guard++){
   const r=current(t);
   if(seq.phase==='match'){
-   if(now<seq.deadline){events.push(...tickMatches(t,now));break;}
+   if(now<seq.deadline&&!(r.matches.every(done)&&lastRotation(t))){events.push(...tickMatches(t,now));break;}
    const end=seq.deadline;events.push(...tickMatches(t,end));
-   seq.phase='rest';seq.deadline=end+t.config.breakSeconds*1000;events.push('rest');
+   const final=lastRotation(t);
+   seq.phase=final?'waiting':'rest';seq.deadline=final?now:end+t.config.breakSeconds*1000;events.push(final?'state':'rest');
   }
   if(seq.phase==='rest'||seq.phase==='waiting'){
-   if(now<seq.deadline)break;
+   if(now<seq.deadline){if(seq.phase!=='rest'||!lastRotation(t))break;seq.phase='waiting';seq.deadline=now;events.push('state');}
    const pending=r.matches.some(m=>!done(m)),next=t.rotations.slice(t.roundIndex+1).findIndex(r=>r.matches.length);
    if(pending&&(!fixedSchedule(t)||next<0)){
     if(seq.phase!=='waiting'){seq.phase='waiting';events.push('state');}break;
