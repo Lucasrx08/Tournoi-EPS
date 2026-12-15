@@ -617,3 +617,25 @@ test('Sport collectif : prochaine rotation annoncée et lancée sur le même ter
  for(const m of E.current(t).matches)E.correctScore(t,m.id,7,3);r.run('render()');
  const entry=E.nextAvailableMatch(t,t.courts[0].id);assert.ok(entry);assert.equal(entry.match.courtId,t.courts[0].id);const id=entry.match.id;await r.action('pull-next',{court:t.courts[0].id});assert.equal(E.courtMatch(t,t.courts[0].id).id,id);assert.deepEqual(E.allMatches(t).map(m=>[m.id,m.courtId]).sort(),before.sort());
 });
+
+test('Mêlée à 21 : trois poules de sept, composition conservée au lancement',async()=>{
+ const r=runtime();
+ await r.action('new-melee');
+ r.run('resizeTeams(21);draftCfg().courtCount=3;draft.step=4;render()');
+ assert.match(r.html(),/Ajuster les poules et les effectifs/);
+ await r.action('pool-proposal',{id:'2'});
+ assert.deepEqual(plain(r.run('draftCfg().poolSizes')),[11,10]);
+ await r.action('pool-proposal',{id:'3'});
+ await r.action('pool-settings');
+ r.run('movePoolPlayer(poolEditor.assignments[0][0],1);movePoolPlayer(poolEditor.assignments[1][0],0)');
+ await r.action('pool-save');
+ const groups=plain(r.run('draftCfg().poolAssignments'));
+ await r.action('create');
+ const t=r.run('tourney()');
+ assert.deepEqual(plain(t.engine.groups.map(g=>g.ids)),groups);
+ assert.equal(t.rotations.length,7);
+ for(const [i,ids] of groups.entries()){
+  assert.equal(ids.length,7);
+  for(const id of ids)assert.equal(t.rotations.filter(row=>E.entrants(row.matches[i]).includes(id)).length,6);
+ }
+});

@@ -266,7 +266,18 @@ const MELEE_ROUNDS={
 };
 function scheduleMelee(t){
  if(!COLLECTIVE_SPORTS.includes(t.config.sport)||t.teams.length<6)throw Error('La rotation individuelle nécessite au moins 6 élèves dans un sport collectif.');
- t.config.individualRotation=true;t.config.playersPerSide=3;const count=Math.min(t.courts.length,Math.floor(t.teams.length/6)),groups=Array.from({length:count},(_,i)=>({name:'Groupe du terrain '+(i+1),ids:[],level:null}));let offset=0;groups.forEach((g,i)=>{const size=Math.floor(t.teams.length/count)+(i<t.teams.length%count?1:0);g.ids=t.teams.slice(offset,offset+size).map(x=>x.id);offset+=size;});t.engine.groups=groups;
+ t.config.individualRotation=true;t.config.playersPerSide=3;
+ const count=Math.min(t.courts.length,Math.floor(t.teams.length/6));
+ const assignments=t.config.poolAssignments??Array.from({length:count},(_,i)=>{
+  const offset=Math.floor(t.teams.length/count)*i+Math.min(i,t.teams.length%count);
+  return t.teams.slice(offset,offset+Math.floor(t.teams.length/count)+Number(i<t.teams.length%count)).map(x=>x.id);
+ });
+ G.validate(assignments,t.teams);
+ if(assignments.length>count||assignments.some(ids=>ids.length<6))throw Error('Il faut 6 élèves minimum et un terrain par poule.');
+ const groups=assignments.map((ids,i)=>({name:'Poule '+poolLabel(i),ids:ids.slice(),level:null}));
+ t.engine.groups=groups;
+ t.config.poolCount=groups.length;
+ t.config.poolSizes=groups.map(g=>g.ids.length);
  const played=new Map(t.teams.map(x=>[x.id,0])),mates=new Map();for(let r=0;r<t.config.roundCount;r++){const matches=groups.map((g,i)=>{const standard=MELEE_ROUNDS[g.ids.length];let a,b;if(standard){const row=standard[r%standard.length];a=row[0].map(n=>g.ids[n-1]);b=row[1].map(n=>g.ids[n-1]);}else{const roster=g.ids.slice().sort((a,b)=>played.get(a)-played.get(b)||((g.ids.indexOf(a)+r)%g.ids.length)-((g.ids.indexOf(b)+r)%g.ids.length)).slice(0,6),comb=[];for(let j=1;j<5;j++)for(let k=j+1;k<6;k++){const side=[roster[0],roster[j],roster[k]],other=roster.filter(id=>!side.includes(id)),cost=[side,other].reduce((sum,s)=>sum+s.reduce((n,id,x)=>n+s.slice(x+1).reduce((v,p)=>v+(mates.get([id,p].sort().join('|'))??0),0),0),0);comb.push({side,other,cost});}comb.sort((a,b)=>a.cost-b.cost);a=comb[0].side;b=comb[0].other;}
   for(const side of[a,b])for(const [j,id]of side.entries()){played.set(id,played.get(id)+1);for(const p of side.slice(j+1)){const key=[id,p].sort().join('|');mates.set(key,(mates.get(key)??0)+1);}}return match({a,b,group:g.name,groupPlayers:g.ids,phase:'À la mêlée'},t.courts[i],0);});t.rotations.push({id:uid(),number:r+1,stage:0,matches,clock:clock(t.config.duration*1000)});}
 }
