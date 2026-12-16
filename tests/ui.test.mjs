@@ -659,3 +659,14 @@ test('Mes classes : appel et conservation des élèves en mêlée',async()=>{
  assert.equal(r.run('data.rosters[0].players.length'),16);
  assert.equal(r.run('event().attendance.classId'),id);
 });
+
+test('Le classement permet de prolonger un championnat sur la même sauvegarde',async()=>{
+ const r=runtime();open(r,fixture('handball',4,2,{formula:'rr',endMode:'free'}));
+ r.run('while(!tourney().completed){for(const m of E.current(tourney()).matches)E.correctScore(tourney(),m.id,3,2);E.advance(tourney())}');
+ await r.action('rank');assert.match(r.html(),/Continuer le tournoi/);
+ await r.action('continue-tournament');assert.match(r.node('modal').innerHTML,/Matchs retour/);
+ await r.action('extend-tournament',{id:'return'});
+ assert.equal(r.run('E.allMatches(tourney()).length'),12);
+ assert.equal(r.run('E.allMatches(tourney()).filter(E.done).length'),6);
+ assert.equal(r.run('tab'),'courts');
+});

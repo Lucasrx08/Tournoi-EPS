@@ -45,3 +45,36 @@ test('Passer le repos démarre la rotation suivante immédiatement et une seule 
  assert.ok(E.skipRest(t,242000).includes('start'));assert.equal(t.roundIndex,1);assert.equal(t.sequence.deadline,482000);
  assert.deepEqual(E.skipRest(t,242001),[]);assert.ok(t.rotations[0].matches.every(m=>m.status==='awaiting_score'));
 });
+
+test('Championnat prolongé : retour inversé, demi-finales et toutes les places',()=>{
+ const t=make({endMode:'free'},10);
+ function finish(){
+  for(let i=0;!t.completed&&i<100;i++){
+   for(const m of E.current(t).matches)E.correctScore(t,m.id,3,1);
+   E.advance(t);
+  }
+  assert.ok(t.completed);
+ }
+ finish();
+ const first=E.allMatches(t);
+ E.extendTournament(t,'return');
+ finish();
+ assert.equal(E.allMatches(t).length,90);
+ assert.ok(first.every(m=>E.allMatches(t).some(n=>n.phase==='Retour'&&m.a[0]===n.b[0]&&m.b[0]===n.a[0])));
+ const table=E.standings(t);assert.ok(table.every(x=>x.played===18));
+ E.extendTournament(t,'places');
+ assert.deepEqual(E.current(t).matches.map(m=>E.entrants(m)),[[table[0].id,table[3].id],[table[1].id,table[2].id]]);
+ finish();
+ assert.equal(E.allMatches(t).length,97);
+ assert.deepEqual(E.standings(t).map(x=>x.id),table.map(x=>x.id));
+ assert.ok(E.standings(t).every(x=>x.played===18));
+});
+test('Finales programmées avant le championnat aller-retour, sans petite finale',()=>{
+ const t=make({leagueLegs:2,leagueFinals:'title',endMode:'free'},5);
+ for(let i=0;!t.completed&&i<50;i++){
+  for(const m of E.current(t).matches)E.correctScore(t,m.id,1,2);
+  E.advance(t);
+ }
+ assert.ok(t.completed);assert.equal(E.allMatches(t).length,23);
+ assert.equal(E.standings(t)[0].id,E.current(t).matches[0].b[0]);
+});

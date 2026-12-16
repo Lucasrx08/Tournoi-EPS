@@ -105,7 +105,9 @@ export function newTournament(config={},teams=makeTeams(8)){
  else if(['classification'].includes(cfg.formula)){t.engine.tracks=[{ids:roster,start:1}];generateBracket(t)}
  else if(cfg.formula==='custom'){if(!cfg.customPairs?.length)throw Error('Ajoutez les rencontres personnalisées.');const pairs=cfg.customPairs.map(p=>({a:roster[p[0]],b:roster[p[1]]}));if(pairs.some(p=>!p.a||!p.b||p.a===p.b))throw Error('Une rencontre personnalisée est invalide.');schedule(t,pairs)}
  else generateDynamic(t);
- if(cfg.chooseOpening&&cfg.openingPairs?.length)setOpeningRound(t,cfg.openingPairs);checkpoint(t);return t;
+ if(cfg.chooseOpening&&cfg.openingPairs?.length)setOpeningRound(t,cfg.openingPairs);
+ if(cfg.formula==='rr'&&cfg.leagueLegs===2)appendReturn(t);
+ checkpoint(t);return t;
 }
 export function scoreParts(t,m,side){
  const total=side==='a'?m.scoreA:m.scoreB,normal=m['normal'+side.toUpperCase()],bonus=m['bonus'+side.toUpperCase()];
@@ -115,13 +117,13 @@ export function scoreParts(t,m,side){
 }
 export function standings(t,group=null){
  const entries=t.teams.filter(x=>!group||group.includes(x.id)).map(x=>({id:x.id,name:x.name,color:x.color,played:0,wins:0,draws:0,losses:0,for:0,against:0,points:0,normalPoints:0,bonusPoints:0,active:x.active,rank:0,poolLevel:t.engine.groups.find(g=>g.ids.includes(x.id))?.level??null})),map=new Map(entries.map(x=>[x.id,x]));
- for(const m of allMatches(t)){if(m.status!=='done')continue;for(const [side,who,sc,ag]of[['a',m.a,m.scoreA,m.scoreB],['b',m.b,m.scoreB,m.scoreA]])for(const id of ids(who)){
+ for(const m of allMatches(t)){if(m.status!=='done'||t.engine.playoff&&m.stage>t.engine.playoff.base)continue;for(const [side,who,sc,ag]of[['a',m.a,m.scoreA,m.scoreB],['b',m.b,m.scoreB,m.scoreA]])for(const id of ids(who)){
   const e=map.get(id);if(!e)continue;e.played++;e.for+=sc;e.against+=ag;const parts=scoreParts(t,m,side);e.normalPoints=parts.normal===null||e.normalPoints===null?null:e.normalPoints+parts.normal;e.bonusPoints=parts.bonus===null||e.bonusPoints===null?null:e.bonusPoints+parts.bonus;
   if(sc>ag){e.wins++;e.points+=t.config.winPoints}else if(sc===ag){e.draws++;e.points+=t.config.drawPoints}else{e.losses++;e.points+=t.config.lossPoints}
  }}
  if(t.config.formula==='swiss')for(const e of entries)e.points+=(t.engine.byes[e.id]??0)*t.config.winPoints;
  const racket=['badminton','table'].includes(t.config.sport),tied=new Map();for(const e of entries){const key=[e.points,e.for,e.for-e.against].join('|');if(!tied.has(key))tied.set(key,[]);tied.get(key).push(e.id);}
- const head=new Map();for(const groupIds of tied.values())if(groupIds.length>1){const selected=new Set(groupIds);for(const m of allMatches(t))if(m.status==='done'&&entrants(m).every(id=>selected.has(id)))for(const [who,score,other]of[[m.a,m.scoreA,m.scoreB],[m.b,m.scoreB,m.scoreA]])for(const id of who)head.set(id,(head.get(id)??0)+(score>other?t.config.winPoints:score===other?t.config.drawPoints:t.config.lossPoints));}
+ const head=new Map();for(const groupIds of tied.values())if(groupIds.length>1){const selected=new Set(groupIds);for(const m of allMatches(t))if(m.status==='done'&&(!t.engine.playoff||m.stage<=t.engine.playoff.base)&&entrants(m).every(id=>selected.has(id)))for(const [who,score,other]of[[m.a,m.scoreA,m.scoreB],[m.b,m.scoreB,m.scoreA]])for(const id of who)head.set(id,(head.get(id)??0)+(score>other?t.config.winPoints:score===other?t.config.drawPoints:t.config.lossPoints));}
  entries.sort((a,b)=>{if(t.completed&&(t.engine.placements[a.id]||t.engine.placements[b.id]))return(t.engine.placements[a.id]??999)-(t.engine.placements[b.id]??999);
   const score=t.config.formula==='melee'?b.points-a.points||(t.config.meleeDifference?(b.for-b.against)-(a.for-a.against):0):racket?b.wins-a.wins||b.for-a.for||(b.bonusPoints===null||a.bonusPoints===null?0:b.bonusPoints-a.bonusPoints):b.points-a.points||b.for-a.for||(b.for-b.against)-(a.for-a.against)||(head.get(b.id)??0)-(head.get(a.id)??0);
   return score||a.name.localeCompare(b.name,'fr');});entries.forEach((e,i)=>{e.rank=i+1;if(t.config.formula==='ladder'&&t.completed)e.poolLevel=Math.ceil(e.rank/2);});return entries;
@@ -160,8 +162,77 @@ function generateDynamic(t){const type=t.config.formula,stage=++t.engine.stage;l
  else{if(type==='ladder'&&stage>1){const prev=t.rotations.filter(r=>r.stage===stage-1).flatMap(r=>r.matches);const wins=prev.flatMap(m=>winner(m)??m.a),losses=prev.flatMap(m=>loser(m)??m.b);const next=[];if(wins.length)next.push(wins[0]);for(let i=1;i<wins.length;i++){next.push(wins[i]);next.push(losses[i-1])}if(losses.length)next.push(losses.at(-1));roster=[...next,...t.engine.wait].filter(id=>team(t,id)?.active);if(t.engine.wait.length){const rested=t.engine.wait.slice();roster=roster.filter(id=>!rested.includes(id));roster.splice(Math.max(0,cap*2-rested.length),0,...rested)}t.engine.order=roster}for(let i=0;i<cap*2;i+=2)pairs.push({a:roster[i],b:roster[i+1],phase:type==='ladder'?'Montante-descendante':'King / Queen'});t.engine.wait=roster.slice(cap*2)}}}
  if(!pairs.length){t.completed=true;return false}schedule(t,pairs,null,stage);checkpoint(t);return true;
 }
+export function canReturn(t){
+ return !t.engine.playoff&&((t.config.formula==='rr'&&t.config.leagueLegs!==2)||
+  (['pools','levels'].includes(t.config.formula)&&t.config.poolLegs!==2));
+}
+export function canPlayoff(t){
+ return !t.engine.playoff&&['rr','swiss','ladder','king','custom','pools','levels','multisport'].includes(t.config.formula)&&t.teams.filter(x=>x.active).length>=4;
+}
+function appendReturn(t){
+ const rounds=t.rotations.map(r=>r.matches.map(m=>({a:m.b,b:m.a,group:m.group,phase:'Retour'})));
+ for(const m of allMatches(t))m.phase='Aller';
+ schedule(t,rounds.flat(),rounds,t.engine.stage);
+ if(t.config.formula==='rr')t.config.leagueLegs=2;
+ else t.config.poolLegs=2;
+}
+function beginPlayoff(t,mode){
+ const seeds=standings(t).filter(x=>x.active).map(x=>x.id);
+ if(G.hasPools(t.config)){
+  const ranks=new Map(t.engine.groups.flatMap(g=>poolStandings(t,g).map(x=>[x.id,x.rank])));
+  seeds.sort((a,b)=>ranks.get(a)-ranks.get(b));
+ }
+ checkpoint(t);
+ t.engine.playoff={seeds,mode,base:t.engine.stage};
+ t.engine.phase='finals';
+ t.engine.placements=Object.fromEntries(seeds.map((id,i)=>[id,i+1]));
+ const pairs=[{a:seeds[0],b:seeds[3],phase:'Demi-finale 1'},{a:seeds[1],b:seeds[2],phase:'Demi-finale 2'}];
+ pairs.forEach((m,i)=>m.track=i);
+ schedule(t,pairs,null,++t.engine.stage);
+ checkpoint(t);
+}
+function advancePlayoff(t){
+ const {seeds,mode,base}=t.engine.playoff;
+ const matches=allMatches(t).filter(m=>m.stage===t.engine.stage).sort((a,b)=>a.track-b.track);
+ if(t.engine.stage===base+1){
+  const finalists=matches.map(m=>winner(m)??m.a);
+  const pairs=[{a:finalists[0],b:finalists[1],phase:'Finale',track:1}];
+  const beaten=matches.flatMap(m=>loser(m)??m.b).sort((a,b)=>seeds.indexOf(a)-seeds.indexOf(b));
+  beaten.forEach((id,i)=>t.engine.placements[id]=3+i);
+  if(mode==='places'){
+   const rest=[...beaten,...seeds.slice(4)];
+   for(let i=0;i+1<rest.length;i+=2)pairs.push({a:rest[i],b:rest[i+1],phase:'Places '+(i+3)+' et '+(i+4),track:i+3});
+  }
+  schedule(t,pairs,null,++t.engine.stage);
+  checkpoint(t);
+  return true;
+ }
+ for(const m of matches){
+  t.engine.placements[(winner(m)??m.a)[0]]=m.track;
+  t.engine.placements[(loser(m)??m.b)[0]]=m.track+1;
+ }
+ t.completed=true;
+ return false;
+}
+export function extendTournament(t,mode){
+ if(!t.completed||!allMatches(t).every(done))throw Error('Validez tous les résultats.');
+ const copy=structuredClone(t);
+ if(mode==='return'&&canReturn(copy))appendReturn(copy);
+ else if(['title','places'].includes(mode)&&canPlayoff(copy))beginPlayoff(copy,mode);
+ else throw Error('Cette suite est indisponible.');
+ copy.roundIndex=t.rotations.length;
+ copy.completed=false;
+ delete copy.sequence;
+ applyAbsences(copy);
+ Object.assign(t,copy);
+}
 export function advance(t,now=Date.now()){if(!current(t).matches.every(done))throw Error('Terminez les matchs de cette rotation.');let next=t.roundIndex+1;while(next<t.rotations.length&&!t.rotations[next].matches.length)next++;if(next<t.rotations.length){t.roundIndex=next;applyAbsences(t);return true}let generated=false;
- if(t.config.formula==='poolfinal'&&t.engine.phase==='main'){const qualifiers=t.engine.groups.flatMap(g=>standings(t,g.ids).slice(0,t.config.qualifiers).map(x=>x.id));t.engine.phase='finals';const others=t.engine.groups.flatMap(g=>standings(t,g.ids).slice(t.config.qualifiers).map(x=>x.id));t.engine.tracks=[{ids:qualifiers,start:1},...(others.length?[{ids:others,start:qualifiers.length+1}]:[])];generated=generateBracket(t)}
+ if(t.engine.playoff)generated=advancePlayoff(t);
+ else if(t.config.formula==='rr'&&['title','places'].includes(t.config.leagueFinals)&&canPlayoff(t)){
+  if(!allMatches(t).every(done))throw Error('Complétez les résultats précédents.');
+  beginPlayoff(t,t.config.leagueFinals);generated=true;
+ }
+ else if(t.config.formula==='poolfinal'&&t.engine.phase==='main'){const qualifiers=t.engine.groups.flatMap(g=>standings(t,g.ids).slice(0,t.config.qualifiers).map(x=>x.id));t.engine.phase='finals';const others=t.engine.groups.flatMap(g=>standings(t,g.ids).slice(t.config.qualifiers).map(x=>x.id));t.engine.tracks=[{ids:qualifiers,start:1},...(others.length?[{ids:others,start:qualifiers.length+1}]:[])];generated=generateBracket(t)}
  else if(t.engine.balanceFinals){t.completed=true;}
  else if(t.engine.elimination)generated=generateElimination(t);
  else if(['knockout','classification'].includes(t.config.formula)||t.engine.phase==='finals')generated=nextBracket(t);
@@ -188,7 +259,7 @@ export function resetRotation(t){delete t.sequence;for(const m of current(t).mat
 export function correctScore(t,matchId,a,b,discardFuture=false,parts=null){
  const index=t.rotations.findIndex(r=>r.matches.some(m=>m.id===matchId));if(index<0)throw Error('Match introuvable.');if(!Number.isInteger(a)||!Number.isInteger(b)||a<0||b<0||a>999||b>999)throw Error('Scores invalides.');
  if(parts&&([parts.bonusA,parts.bonusB].some(x=>!Number.isInteger(x)||x<0)||parts.bonusA>a||parts.bonusB>b))throw Error('Les points bonus doivent être compris entre zéro et le score total.');
- const m=t.rotations[index].matches.find(m=>m.id===matchId),reportedAfterTime=m.status==='awaiting_score'&&m.reason==='time',dynamic=!['rr','pools','levels','custom','multisport','poolladder','levelsladder','melee'].includes(t.config.formula),future=t.rotations.some(r=>r.stage>m.stage),wasCompleted=t.completed;
+ const m=t.rotations[index].matches.find(m=>m.id===matchId),reportedAfterTime=m.status==='awaiting_score'&&m.reason==='time',dynamic=!!t.engine.playoff||!['rr','pools','levels','custom','multisport','poolladder','levelsladder','melee'].includes(t.config.formula),future=t.rotations.some(r=>r.stage>m.stage),wasCompleted=t.completed;
  if(dynamic&&(future||wasCompleted)){if(future&&!discardFuture)throw Error('RECALCUL_REQUIRED');delete t.sequence;const history=t.engine.history,snapshot=history?.[m.stage];if(!snapshot)throw Error('État de l’étape introuvable.');t.rotations=t.rotations.filter(r=>r.stage<=m.stage);t.roundIndex=Math.min(index,t.rotations.length-1);t.engine={...structuredClone(snapshot),history:Object.fromEntries(Object.entries(history).filter(([key])=>Number(key)<=m.stage))};t.completed=false}
  for(const [side,value]of[['a',a],['b',b]]){const old=scoreParts(t,m,side),bonus=parts?parts['bonus'+side.toUpperCase()]:old.bonus===null?null:Math.min(old.bonus,value);m['bonus'+side.toUpperCase()]=bonus;m['normal'+side.toUpperCase()]=bonus===null?null:value-bonus;}m.pointLog=[];m.scoreA=a;m.scoreB=b;m.status='done';m.reason='corrected';m.tieBreak=null;freeze(m,Date.now());if(a===b&&(decisive(t)||t.config.tie!=='draw')){m.status='live';finishMatch(t,m,reportedAfterTime?'time':'corrected');t.roundIndex=index;t.completed=false}
  else{delete m.pendingTieBreak;if(wasCompleted&&dynamic&&!future&&t.rotations.filter(r=>r.stage===m.stage).every(r=>r.matches.every(done))){t.roundIndex=t.rotations.length-1;advance(t)}}record(t,'correct-score',m.id);return m;
@@ -212,10 +283,11 @@ export const usesWaitingQueue=t=>t.config.sync==='independent'||!hasTime(t);
 export const respectsCourtPlan=t=>t.config.keepCourtPlan===true;
 export function waitingMatches(t){
  if(!usesWaitingQueue(t)||t.completed)return [];
+ const playingFirstLeg=current(t).matches.some(m=>m.phase==='Aller');
  const busy=new Set(current(t).matches.filter(m=>!done(m)).flatMap(m=>[...entrants(m),...(t.config.referees?(m.refereeIds??[m.refereeId]).filter(Boolean):[])]));
  const courts=t.courts.filter(c=>c.available&&!current(t).matches.some(m=>m.courtId===c.id&&!done(m)));
  const heads=new Map();if(respectsCourtPlan(t))for(const r of t.rotations.slice(t.roundIndex+1))for(const m of r.matches)if(m.status==='scheduled'&&!heads.has(m.courtId))heads.set(m.courtId,m.id);
- return t.rotations.slice(t.roundIndex+1).flatMap(rotation=>rotation.matches.filter(m=>m.status==='scheduled'&&m.stage===current(t).stage&&entrants(m).every(id=>team(t,id)?.active)).map(match=>{const ready=entrants(match).every(id=>!busy.has(id))&&(!respectsCourtPlan(t)||heads.get(match.courtId)===match.id);return {match,rotation,ready,courts:ready?courts.filter(c=>(!t.config.multisport||c.sport===match.sport)&&(!respectsCourtPlan(t)||c.id===match.courtId)):[]};}));
+ return t.rotations.slice(t.roundIndex+1).flatMap(rotation=>rotation.matches.filter(m=>m.status==='scheduled'&&(!playingFirstLeg||m.phase!=='Retour')&&m.stage===current(t).stage&&entrants(m).every(id=>team(t,id)?.active)).map(match=>{const ready=entrants(match).every(id=>!busy.has(id))&&(!respectsCourtPlan(t)||heads.get(match.courtId)===match.id);return {match,rotation,ready,courts:ready?courts.filter(c=>(!t.config.multisport||c.sport===match.sport)&&(!respectsCourtPlan(t)||c.id===match.courtId)):[]};}));
 }
 // Suggestions are previews only: each free court gets distinct, available participants.
 export function courtSuggestions(t){
@@ -287,6 +359,8 @@ export const autoEnabled=t=>!!t.config.autoRotate&&hasTime(t)&&t.config.sync==='
 const fixedSchedule=t=>['rr','pools','levels','custom','multisport','poolladder','levelsladder','melee'].includes(t.config.formula);
 function lastRotation(t){
  if(t.roundIndex!==t.rotations.length-1)return false;
+ if(t.engine.playoff)return t.engine.stage===t.engine.playoff.base+2;
+ if(t.config.formula==='rr'&&['title','places'].includes(t.config.leagueFinals)&&canPlayoff(t))return false;
  if(fixedSchedule(t))return true;
  if(!current(t).matches.every(done))return false;
  // Dynamic formats can create another round from these results.
@@ -314,7 +388,7 @@ export function tick(t,now=Date.now()){
   if(seq.phase==='rest'||seq.phase==='waiting'){
    if(now<seq.deadline){if(seq.phase!=='rest'||!lastRotation(t))break;seq.phase='waiting';seq.deadline=now;events.push('state');}
    const pending=r.matches.some(m=>!done(m)),next=t.rotations.slice(t.roundIndex+1).findIndex(r=>r.matches.length);
-   if(pending&&(!fixedSchedule(t)||next<0)){
+   if((pending&&(!fixedSchedule(t)||next<0))||(next<0&&allMatches(t).some(m=>!done(m)))){
     if(seq.phase!=='waiting'){seq.phase='waiting';events.push('state');}break;
    }
    const start=seq.phase==='waiting'?now:seq.deadline;
