@@ -37,6 +37,10 @@ export function teamProposals(students,courts,players,referees=false){
 export function syntheticParticipants(count){return Array.from({length:count},(_,i)=>({id:E.uid(),first:'Élève '+(i+1),last:'',className:'',sex:'',level:0,placeholder:true}));}
 
 export function estimateRotations(t){
+ if(t.config.formula==='rr'&&E.canPlayoff(t)&&['title','places'].includes(t.config.leagueFinals)){
+  const n=t.courts.length,finals=t.config.leagueFinals==='places'?Math.floor(t.teams.length/2):1;
+  return {count:t.rotations.length+Math.ceil(2/n)+Math.ceil(finals/n),estimated:false};
+ }
  if(['rr','pools','levels','custom','multisport','poolladder','levelsladder','melee'].includes(t.config.formula))return {count:t.rotations.length,estimated:false};
  const copy=structuredClone(t);copy.roundIndex=0;copy.completed=false;
  let visits=0;
@@ -103,7 +107,7 @@ export function assignReferees(t){if(t.config.formula==='melee'){for(const r of 
 export function nextRotation(t){
  if(t.completed)return null;
  const future=t.rotations.slice(t.roundIndex+1).find(r=>r.matches.length);if(future)return future;
- if(!E.current(t).matches.every(E.done))return null;
+ if(!E.allMatches(t).every(E.done))return null;
  const copy=structuredClone(t);
  if(!E.advance(copy))return null;
  R.applyPending(copy);assignReferees(copy);return E.current(copy);
