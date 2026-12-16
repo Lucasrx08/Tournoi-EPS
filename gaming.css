@@ -1373,3 +1373,11 @@ html:has(dialog[open]),body:has(dialog[open]) { overflow:hidden; }
 #phase-countdown[data-phase="rest"]{background:#ff244f;color:#fff}
 #phase-countdown strong{font-size:min(65vh,65vw);line-height:.95;font-variant-numeric:tabular-nums}
 #phase-countdown small{font-size:clamp(1.5rem,5vw,4rem);font-weight:800}
+.class-pupils{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(158px,100%),1fr));gap:7px;margin-top:12px}
+.class-pupils button{display:grid;gap:3px;white-space:normal;overflow-wrap:anywhere;line-height:1.15;padding:9px}
+.class-pupils small{font-size:.8rem}
+.roll-counts{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.roll-counts b{padding:7px 12px;border-radius:8px}
+[data-presence="0"]{background:#e8fbb5!important;color:#233709!important}
+[data-presence="1"]{background:#ffdfab!important;color:#642b00!important}
+[data-presence="2"]{background:#ffcad1!important;color:#77102c!important}
