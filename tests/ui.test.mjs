@@ -464,7 +464,7 @@ test('Score et déplacement sont deux actions distinctes, sans terrain occupé p
 test('Listes raquettes : sauvegarde autonome, reprise dans l’autre activité et conservation après suppression du tournoi',async()=>{
  const r=runtime();await r.action('pick-activity',{id:'badminton'});await next(r);r.ctx.pupils=X.participantsFromRows([['Nom et prénom'],['Inès Martin'],['Léo Durand'],['Lou Roy'],['Adam Diallo']]);r.run('applyParticipants(pupils)');
  await r.action('roster-save');r.node('roster-title').value='3e Gaudi';await r.action('roster-store');const list=r.run('data.rosters[0].id');assert.equal(r.run('data.rosters.length'),1);
- const restored=runtime(r.memory.get('EPS_TOURNOIS_V1'));await restored.action('roster-load',{id:list,sport:'table'});assert.equal(restored.run('draftCfg().sport'),'table');assert.equal(restored.run('draft.count'),4);assert.equal(restored.run('draft.teams[0].name'),'Inès Martin');
+ const restored=runtime(r.memory.get('EPS_TOURNOIS_V1'));await restored.action('class-call',{id:list,sport:'table'});await restored.action('class-apply');await next(restored);assert.equal(restored.run('draftCfg().sport'),'table');assert.equal(restored.run('draft.count'),4);assert.equal(restored.run('draft.teams[0].name'),'Inès Martin');
  await next(restored);await next(restored);await restored.action('create');assert.equal(restored.run('data.rosters.length'),1);assert.equal(restored.run('tourney().config.rosterId'),list);restored.run('data.events=[];save();render()');await restored.action('roster-library');assert.ok(restored.node('modal').innerHTML.includes('3e Gaudi'));
 });
 for(const formula of G.FORMULAS)test('Composition nominative enregistrée en '+formula,async()=>{
@@ -638,4 +638,24 @@ test('Mêlée à 21 : trois poules de sept, composition conservée au lancement'
   assert.equal(ids.length,7);
   for(const id of ids)assert.equal(t.rotations.filter(row=>E.entrants(row.matches[i]).includes(id)).length,6);
  }
+});
+
+test('Mes classes : appel et conservation des élèves en mêlée',async()=>{
+ const r=runtime();
+ r.node('class-name').value='3e Gaudí';
+ r.node('class-color').value='#315ae8';
+ r.node('class-text').value='Nom;Prénom\n'+Array.from({length:16},(_,i)=>'Nom'+i+';Prénom'+i).join('\n');
+ await r.action('class-store');
+ const id=r.run('data.rosters[0].id');
+ await r.action('class-call',{id,sport:'handball'});
+ for(const key of ['0','1','1'])await r.action('class-toggle',{id:key});
+ assert.match(r.node('modal').innerHTML,/14 présents/);
+ await r.action('class-apply');
+ assert.equal(r.run('draft.teams.flatMap(t=>t.members).length'),14);
+ r.run('enableMelee()');
+ assert.equal(r.run('draft.teams.length'),14);
+ assert.equal(r.run('draft.teams.every(t=>t.name.includes("Prénom"))'),true);
+ await r.action('create');
+ assert.equal(r.run('data.rosters[0].players.length'),16);
+ assert.equal(r.run('event().attendance.classId'),id);
 });
