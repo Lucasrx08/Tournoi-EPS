@@ -109,3 +109,40 @@ test('Rotation des places de repos en montante, en double et à la mêlée',()=>
   checkBreaks(t,limit);
  }
 });
+
+test('Toutes les places : 10 élèves, 5 terrains occupés et 4 tours complets',()=>{
+ const t=make({formula:'classification',sport:'badminton',courtCount:5,endMode:'free'},10);
+ const first=E.current(t).matches;
+ for(const [i,m] of first.entries())E.correctScore(t,m.id,11,i===3?10:i);
+ E.advance(t);
+ const extra=E.current(t).matches.find(m=>m.phase==='Match complémentaire');
+ assert.ok(E.entrants(extra).includes(first[3].b[0]));
+ assert.ok(!E.entrants(extra).includes(first[3].a[0]));
+ while(!t.completed){
+  for(const m of E.current(t).matches)E.correctScore(t,m.id,5,m===extra?5:3);
+  E.advance(t);
+ }
+ assert.equal(t.rotations.length,4);
+ for(const r of t.rotations){
+  assert.equal(new Set(r.matches.map(m=>m.courtId)).size,5);
+  assert.equal(new Set(r.matches.flatMap(E.entrants)).size,10);
+ }
+ const ranks=structuredClone(t.engine.placements);
+ assert.equal(new Set(Object.values(ranks)).size,10);
+ assert.ok(E.standings(t).every(x=>x.played===4));
+ E.correctScore(t,extra.id,1,6);
+ assert.deepEqual(t.engine.placements,ranks);
+ assert.ok(t.completed);
+});
+test('Toutes les places : compléter une ancienne rotation une seule fois',()=>{
+ const t=make({formula:'classification',courtCount:5},10);
+ for(const m of E.current(t).matches)E.correctScore(t,m.id,4,2);
+ E.advance(t);
+ const r=E.current(t);
+ r.matches=r.matches.filter(m=>m.track!==null);
+ assert.equal(r.matches.length,4);
+ E.completeClassificationDraw(t);
+ E.completeClassificationDraw(t);
+ assert.equal(r.matches.length,5);
+ assert.equal(new Set(r.matches.flatMap(E.entrants)).size,10);
+});
