@@ -61,7 +61,7 @@ function settleConfirmation(accepted){const resolve=confirmationResolve;if(!reso
 function checkRotation(t,id){if(t!==tourney()||E.current(t).id!==id)throw Error('La rotation a changé. Recommencez depuis les terrains.');}
 function reportError(error){const where=modal.open&&activeSetupModal==='pools'?document.getElementById('pool-error'):view==='wizard'?document.getElementById('wizard-error'):modal.open?document.getElementById('match-error'):null;if(where)where.textContent=error.message;else toast(error.message,true)}
 function finishFeedback(t){const pending=E.current(t).matches.filter(m=>m.tieBreak&&!E.done(m));if(pending.length)toast('Égalité : '+pending.length+' '+(pending.length>1?'rencontres nécessitent':'rencontre nécessite')+' un point décisif pour désigner le vainqueur.');else if(E.current(t).matches.every(E.done)){sound('end');toast('Matchs terminés. Vous pouvez passer à la rotation suivante.')}else sound('match-end')}
-function footer(){return `<footer class="footer"><span>Créé par L. RIGAUX · Le Bon Sauveur · v2.48</span><span>${data.updatedAt?'Sauvegardé · '+new Date(data.updatedAt).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}):'Tournois enregistrés sur cet appareil'}</span></footer>`}
+function footer(){return `<footer class="footer"><span>Créé par L. RIGAUX · Le Bon Sauveur · v2.49</span>${view==='home'?btn('Vérifier les mises à jour','check-update','small release-check'):''}<span>${data.updatedAt?'Sauvegardé · '+new Date(data.updatedAt).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}):'Tournois enregistrés sur cet appareil'}</span></footer>`}
 function brand(){return btn('<span class="brand-mark"><img src="./icon.svg?v=220" alt=""></span><span class="brand-copy"><span class="brand-word">TOURNOI <em>EPS</em></span><span class="brand-credit">Créé par L. RIGAUX · Le Bon Sauveur</span></span>','home','brand','aria-label="Accueil"')}
 
 function topbar(){return `<header class="topbar">${brand()}<div class="top-actions">${view==='tournament'?`${btn(icon('fullscreen'),'fullscreen','icon-only','aria-label="Plein écran"')}<details class="tournament-menu"><summary>${icon('settings')} Menu</summary><nav class="menu-popover" aria-label="Outils du tournoi">${btn(icon('settings')+' Réglages','settings','')}${btn(icon('download')+' Sauvegarde','exports','')}${btn(icon('copy')+' Nouveau tournoi','new-tournament','')}</nav></details>`:view==='home'?btn(icon('person')+' Mes classes','roster-library','small','aria-label="Mes classes"')+btn(icon('upload')+' Mes sauvegardes','restore','small'):''}</div></header>`}
@@ -287,7 +287,7 @@ function fitBracket(detail=false){
  apply();if(typeof ResizeObserver!=='undefined'){bracketObserver?.disconnect();bracketObserver=new ResizeObserver(apply);bracketObserver.observe(box);}
 }
 let bracketObserver;
-function render(){try{nextCache=new Map();waitingCache=new Map();suggestionCache=new Map();let h;if(view==='wizard'&&draft)h=wizard();else if(view==='tournament'&&event()){const t=tourney();h=tournamentChrome(t)+'<div id="phase-countdown" hidden></div>'+(tab==='courts'?gym(t):`<section class="content-view ${tab==='rank'?'ranking-view':''}" tabindex="0" aria-label="${tab==='rank'?'Classement du tournoi':tab==='bracket'?'Tableau général':'Rencontres et rotations'}">${projection&&tab==='rank'?'<header class="projection-ranking-heading"><h1>Classement final</h1><span>'+esc(event().title)+'</span></header>':''}${tab==='bracket'?bracketOverview(t):tab==='rotations'?rotations(t):rankGeneral?generalRanking():ranking(t)}</section>`)+footer()}else h=home();app.innerHTML=`<main class="shell ${view==='wizard'?'stage-wizard':view==='tournament'&&event()?'stage-live':'stage-home'} ${projection&&view==='tournament'?'projection-layout':''}">${h}</main>${projection&&view==='tournament'?btn('Quitter le plein écran','projection-exit','projection-exit small'):''}`;if(app.querySelectorAll){C.mountWheels(app,updateDurationWheel);C.mountOverviewLayouts(app);C.mountCourtLayout(app,tourney()?.config.referees,tourney()?.config.scoreMode==='bonus',tourney()?.config.multisport,tourney()?.config.formula==='melee')}if(tab==='bracket')fitBracket();refreshSetupModal();}catch(error){toast(error.message,true);const node=document.getElementById('wizard-error');if(node)node.textContent=error.message}}
+function render(){try{nextCache=new Map();waitingCache=new Map();suggestionCache=new Map();let h;if(view==='wizard'&&draft)h=wizard();else if(view==='tournament'&&event()){const t=tourney();h=tournamentChrome(t)+'<div id="phase-countdown" hidden></div>'+(tab==='courts'?gym(t):`<section class="content-view ${tab==='rank'?'ranking-view':''}" tabindex="0" aria-label="${tab==='rank'?'Classement du tournoi':tab==='bracket'?'Tableau général':'Rencontres et rotations'}">${projection&&tab==='rank'?'<header class="projection-ranking-heading"><h1>Classement final</h1><span>'+esc(event().title)+'</span></header>':''}${tab==='bracket'?bracketOverview(t):tab==='rotations'?rotations(t):rankGeneral?generalRanking():ranking(t)}</section>`)+footer()}else h=home();app.innerHTML=`<main class="shell ${view==='wizard'?'stage-wizard':view==='tournament'&&event()?'stage-live':'stage-home'} ${projection&&view==='tournament'?'projection-layout':''}">${h}</main>${projection&&view==='tournament'?btn('Quitter le plein écran','projection-exit','projection-exit small'):''}`;if(app.querySelectorAll){C.mountWheels(app,updateDurationWheel);C.mountOverviewLayouts(app);C.mountCourtLayout(app,tourney()?.config.referees,tourney()?.config.scoreMode==='bonus',tourney()?.config.multisport,tourney()?.config.formula==='melee')}if(tab==='bracket')fitBracket();refreshSetupModal();updateNotice();}catch(error){toast(error.message,true);const node=document.getElementById('wizard-error');if(node)node.textContent=error.message}}
 function archiveModal(){const query=archiveQuery.trim().toLocaleLowerCase('fr'),items=data.events.slice().reverse().filter(e=>String(e.title).toLocaleLowerCase('fr').includes(query)&&(archiveFilter==='all'||e.tournaments.every(t=>t.completed)===(archiveFilter==='finished'))),size=8;archivePage=Math.min(archivePage,Math.max(0,Math.ceil(items.length/size)-1));const start=archivePage*size;dialog('Mes tournois',`<label class="field"><span>Rechercher un tournoi</span><input id="archive-search" type="search" value="${esc(archiveQuery)}" placeholder="Nom du tournoi"></label><div class="archive-list">${items.slice(start,start+size).map(e=>btn(`<strong>${esc(e.title)}</strong><span>${e.tournaments.every(t=>t.completed)?'Terminé':'En cours'} · ${new Date(e.createdAt??0).toLocaleDateString('fr-FR')}</span>`,'open-event','archive-item',`data-id="${e.id}"`)).join('')||'<p class="notice">Aucun tournoi trouvé.</p>'}</div><nav class="pagination">${btn('← Précédents','archive-page','small',`data-delta="-1" ${archivePage===0?'disabled':''}`)}<span>${items.length?start+1:0}–${Math.min(start+size,items.length)} / ${items.length}</span>${btn('Suivants →','archive-page','small',`data-delta="1" ${start+size>=items.length?'disabled':''}`)}</nav>`);}
 function openEvent(id){if(!data.events.some(e=>e.id===id))return;data.activeId=id;view='tournament';tab='courts';save();render()}
 
@@ -585,6 +585,9 @@ function updateDraftNumber(k,value,delta=false){
 
 }
 async function action(action,node){const id=node.dataset.id;switch(action){
+ case 'check-update':await checkRelease(true);break;
+ case 'apply-update':await applyUpdate();break;
+ case 'later-update':showInstalled=false;noticeHidden=true;updateNotice();break;
  case 'roster-library':rosterLibrary();break;
  case 'roster-save':rosterSaveDialog();break;
  case 'roster-store':storeRoster();break;
@@ -800,52 +803,88 @@ confirmation.addEventListener('close',()=>{if(!confirmation.open)settleConfirmat
 confirmation.addEventListener('click',e=>{if(e.target===confirmation){const r=confirmation.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)settleConfirmation(false)}});
 modal.addEventListener('click',e=>{if(e.target===modal){const r=modal.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)modal.close()}});
 addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvent=e;render()});
+const releaseId='tournoi-eps-v249-20261217';
+let showInstalled=false,pendingRelease=null,updating=false,registration=null,checking=false,noticeHidden=false;
+function updateBlocked(){
+ return view!=='home'||draft||modal.open||confirmation.open||storageWarning||
+  data.events.some(e=>e.tournaments.some(t=>!t.completed&&(
+   (t.sequence&&!t.sequence.paused&&['match','rest'].includes(t.sequence.phase))||
+   E.current(t)?.matches.some(m=>m.status==='live'&&m.clock?.status==='running')
+  )));
+}
+function updateNotice(){
+ const notice=document.getElementById('update-notice');
+ if(!notice)return;
+ notice.hidden=noticeHidden||(!pendingRelease&&(!showInstalled||view!=='home'))||(projection&&view==='tournament');
+ if(notice.hidden)return;
+ if(!pendingRelease){
+  notice.innerHTML=`<div><strong>Tournoi EPS v2.49 installé</strong><span>Les prochaines mises à jour seront proposées ici.</span></div>${btn('Compris','later-update','primary small')}`;
+  return;
+ }
+ const blocked=updateBlocked();
+ const hint=storageWarning?'Sauvegardez vos données avant d’actualiser.':blocked?'Terminez ou mettez en pause les chronos et revenez à l’accueil.':'Une copie de secours sera créée avant l’actualisation.';
+ const html=`<div><strong>Nouvelle version de Tournoi EPS prête</strong><span>${hint}</span></div>
+ ${btn(updating?'Sauvegarde…':'Mettre à jour','apply-update','primary small',blocked||updating?'disabled':'')}
+ ${btn('Plus tard','later-update','small')}`;
+ if(notice.dataset.content!==html){notice.innerHTML=html;notice.dataset.content=html;}
+}
+async function applyUpdate(){
+ if(!pendingRelease||updating||updateBlocked())return;
+ updating=true;updateNotice();
+ try{
+  const snapshot=structuredClone(data);
+  if(snapshot.events.length||snapshot.rosters?.length)await dbWrite(snapshot);
+  if(!updateBlocked()&&snapshot.revision===data.revision){
+   location.reload();return;
+  }
+  toast('Les données ont changé. Relancez la mise à jour.');
+ }catch{toast('Actualisation reportée. La copie de secours a échoué.',true);}
+ updating=false;updateNotice();
+}
+async function checkRelease(manual=false){
+ if(manual&&pendingRelease){noticeHidden=false;updateNotice();return;}
+ if(!registration||checking||navigator.onLine===false){
+  if(manual)toast(checking?'Vérification en cours…':'Vérification indisponible. Vérifiez la connexion Internet.');
+  return;
+ }
+ if(document.visibilityState!=='visible')return;
+ checking=true;
+ if(manual)toast('Recherche de mise à jour…');
+ try{
+  await registration.update();
+  if(manual&&!pendingRelease)toast(registration.installing||registration.waiting?'Téléchargement de la mise à jour…':'Tournoi EPS v2.49 est à jour.');
+  navigator.serviceWorker.controller?.postMessage('release');
+ }catch{if(manual)toast('Impossible de vérifier la mise à jour. Réessayez en ligne.');}
+ finally{checking=false;}
+}
 if('serviceWorker' in navigator){
  const workers=navigator.serviceWorker;
- let registration,checking=false,pending=null,reloading=false;
- async function applyRelease(){
-  const safe=()=>view==='home'&&!draft&&!modal.open&&!confirmation.open&&!storageWarning&&document.visibilityState==='visible';
-  if(!pending||reloading||!safe())return;
-  reloading=true;
-  const snapshot=structuredClone(data);
-  try{
-   if(snapshot.events.length||snapshot.rosters?.length)await dbWrite(snapshot);
-   if(safe()&&snapshot.revision===data.revision){
-    sessionStorage.setItem('eps-applied-release',pending);
-    location.reload();return;
-   }
-  }catch{
-   pending=null;
-   toast('Mise à jour prête. Sauvegardez vos données avant de rouvrir l’application.');
-  }
-  reloading=false;
- }
  function identify(){workers.controller?.postMessage('release');}
  workers.addEventListener('controllerchange',identify);
  workers.addEventListener('message',event=>{
   if(event.source!==workers.controller||event.data?.type!=='release')return;
   const release=event.data.cache;
-  if(!/^tournoi-eps-v[0-9]+-[0-9]+$/.test(release)||release==='tournoi-eps-v248-20261217')return;
-  try{if(sessionStorage.getItem('eps-applied-release')===release)return;}catch{return;}
-  pending=release;
-  if(pending)applyRelease();
+  if(!/^tournoi-eps-v[0-9]+-[0-9]+$/.test(release)||release===releaseId||release===pendingRelease)return;
+  pendingRelease=release;noticeHidden=false;updateNotice();
  });
- async function checkRelease(){
-  if(!registration||checking||document.visibilityState!=='visible')return;
-  checking=true;
-  try{await registration.update();identify();}catch{}finally{checking=false;}
- }
  workers.register('./sw.js',{updateViaCache:'none'}).then(reg=>{
   registration=reg;identify();checkRelease();
  }).catch(()=>toast('L’utilisation hors connexion n’a pas pu être préparée.'));
- addEventListener('online',checkRelease);
- addEventListener('pageshow',checkRelease);
- document.addEventListener('visibilitychange',checkRelease);
- setInterval(checkRelease,15*60*1000);
- setInterval(()=>{if(pending)applyRelease()},3000);
+ const check=()=>checkRelease();
+ addEventListener('online',check);
+ addEventListener('pageshow',check);
+ document.addEventListener('visibilitychange',check);
+ setInterval(check,10*60*1000);
+ setInterval(()=>{if(pendingRelease)updateNotice()},1000);
+ try{
+  if(localStorage.getItem('eps-visible-version')!==releaseId){
+   showInstalled=!!(data.events.length||data.rosters?.length||sessionStorage.getItem('eps-applied-release')===releaseId);
+   localStorage.setItem('eps-visible-version',releaseId);
+  }
+ }catch{}
 }
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')tick()});
-setInterval(tick,250);restoreDB();render();
+setInterval(tick,250);restoreDB();render();updateNotice();
 
 document.addEventListener('focusin',e=>{if((e.target.matches?.('input[type=number]')||e.target.matches?.('[data-score-input]')))e.target.select?.()});
 

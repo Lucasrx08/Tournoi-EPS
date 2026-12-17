@@ -1402,3 +1402,15 @@ html:has(dialog[open]),body:has(dialog[open]) { overflow:hidden; }
 #modal.score-dialog.short-score .field>span{min-height:0;font-size:14px}
 #modal.score-dialog.short-score .field input{height:38px;font-size:23px}
 #modal.score-dialog.short-score .modal-footer{margin:0;padding:2px}
+
+#update-notice:not([hidden]){
+ position:fixed;z-index:85;bottom:calc(14px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);
+ width:min(740px,96vw);display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:16px;
+ background:#202022;color:white;border:2px solid var(--lime);border-radius:14px;box-shadow:0 6px 24px #0004
+}
+#update-notice div{flex:1 1 270px;display:grid;gap:4px}
+#update-notice strong{color:var(--lime);font-size:18px}
+#update-notice span{font-size:14px}
+#update-notice button{min-height:44px;color:#202022}
+.footer .release-check{min-height:30px;font-size:13px;padding:4px 10px}
+@media(max-width:700px){.stage-home .footer{display:flex;flex-wrap:wrap;justify-content:center;gap:6px}}
