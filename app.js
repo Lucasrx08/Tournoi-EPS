@@ -44,7 +44,7 @@ const hasTournament=()=>!!tourney();
 const canScore=m=>!!m;
 function db(){if(!('indexedDB'in globalThis))return Promise.reject(Error('IndexedDB indisponible'));return dbPromise??=new Promise((resolve,reject)=>{const r=indexedDB.open('eps-tournoi-offline',1);r.onupgradeneeded=()=>r.result.createObjectStore('snapshots');r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)})}
 async function dbWrite(snapshot){const d=await db();await new Promise((resolve,reject)=>{const tx=d.transaction('snapshots','readwrite'),store=tx.objectStore('snapshots'),read=store.get('current');read.onsuccess=()=>store.put(validData(read.result)?S.mergeSnapshots(snapshot,read.result):snapshot,'current');tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);});}
-async function restoreDB(){try{const d=await db(),r=d.transaction('snapshots').objectStore('snapshots').get('current');r.onsuccess=()=>{if(!validData(r.result))return;const merged=S.mergeSnapshots(data,r.result);const changed=JSON.stringify(merged.events)!==JSON.stringify(data.events);data=merged;if(changed){data.events.forEach(normalizeEvent);try{localStorage.setItem(KEY,JSON.stringify(data))}catch{}render();toast('Vos tournois enregistrés ont été restaurés.');}}}catch{}}
+async function restoreDB(){try{const d=await db(),r=d.transaction('snapshots').objectStore('snapshots').get('current');r.onsuccess=()=>{if(!validData(r.result))return;const merged=S.mergeSnapshots(data,r.result);const changed=JSON.stringify(merged.events)!==JSON.stringify(data.events)||JSON.stringify(merged.rosters)!==JSON.stringify(data.rosters);data=merged;if(changed){data.events.forEach(normalizeEvent);try{localStorage.setItem(KEY,JSON.stringify(data))}catch{}render();toast('Vos tournois enregistrés ont été restaurés.');}}}catch{}}
 let persistenceRequested=false;
 
 function save(){const stamp=Math.max(Date.now(),(data.updatedAt??0)+1);if(event())event().savedAt=stamp;data.updatedAt=stamp;for(const key of[KEY,BACKUP])try{const stored=JSON.parse(localStorage.getItem(key));if(validData(stored))data=S.mergeSnapshots(data,stored)}catch{}if(!persistenceRequested){persistenceRequested=true;navigator.storage?.persist?.().catch(()=>{});} data.revision=(data.revision??0)+1;const snapshot=JSON.stringify(data);let ok=false;try{const previous=localStorage.getItem(KEY);if(previous)localStorage.setItem(BACKUP,previous);localStorage.setItem(KEY,snapshot);ok=true}catch{try{localStorage.removeItem(BACKUP);localStorage.setItem(KEY,snapshot);ok=true}catch{}}dbWrite(structuredClone(data)).catch(()=>{if(!ok)toast('Sauvegarde impossible : exportez une copie JSON tout de suite.',true)});if(!ok&&!storageWarning){storageWarning=true;toast('Le stockage rapide est plein. Pensez à exporter une sauvegarde JSON.',true)}channel?.postMessage({type:'snapshot',data});}
@@ -61,7 +61,7 @@ function settleConfirmation(accepted){const resolve=confirmationResolve;if(!reso
 function checkRotation(t,id){if(t!==tourney()||E.current(t).id!==id)throw Error('La rotation a changé. Recommencez depuis les terrains.');}
 function reportError(error){const where=modal.open&&activeSetupModal==='pools'?document.getElementById('pool-error'):view==='wizard'?document.getElementById('wizard-error'):modal.open?document.getElementById('match-error'):null;if(where)where.textContent=error.message;else toast(error.message,true)}
 function finishFeedback(t){const pending=E.current(t).matches.filter(m=>m.tieBreak&&!E.done(m));if(pending.length)toast('Égalité : '+pending.length+' '+(pending.length>1?'rencontres nécessitent':'rencontre nécessite')+' un point décisif pour désigner le vainqueur.');else if(E.current(t).matches.every(E.done)){sound('end');toast('Matchs terminés. Vous pouvez passer à la rotation suivante.')}else sound('match-end')}
-function footer(){return `<footer class="footer"><span>Créé par L. RIGAUX · Le Bon Sauveur</span><span>${data.updatedAt?'Sauvegardé · '+new Date(data.updatedAt).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}):'Tournois enregistrés sur cet appareil'}</span></footer>`}
+function footer(){return `<footer class="footer"><span>Créé par L. RIGAUX · Le Bon Sauveur · v2.48</span><span>${data.updatedAt?'Sauvegardé · '+new Date(data.updatedAt).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}):'Tournois enregistrés sur cet appareil'}</span></footer>`}
 function brand(){return btn('<span class="brand-mark"><img src="./icon.svg?v=220" alt=""></span><span class="brand-copy"><span class="brand-word">TOURNOI <em>EPS</em></span><span class="brand-credit">Créé par L. RIGAUX · Le Bon Sauveur</span></span>','home','brand','aria-label="Accueil"')}
 
 function topbar(){return `<header class="topbar">${brand()}<div class="top-actions">${view==='tournament'?`${btn(icon('fullscreen'),'fullscreen','icon-only','aria-label="Plein écran"')}<details class="tournament-menu"><summary>${icon('settings')} Menu</summary><nav class="menu-popover" aria-label="Outils du tournoi">${btn(icon('settings')+' Réglages','settings','')}${btn(icon('download')+' Sauvegarde','exports','')}${btn(icon('copy')+' Nouveau tournoi','new-tournament','')}</nav></details>`:view==='home'?btn(icon('person')+' Mes classes','roster-library','small','aria-label="Mes classes"')+btn(icon('upload')+' Mes sauvegardes','restore','small'):''}</div></header>`}
@@ -800,8 +800,51 @@ confirmation.addEventListener('close',()=>{if(!confirmation.open)settleConfirmat
 confirmation.addEventListener('click',e=>{if(e.target===confirmation){const r=confirmation.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)settleConfirmation(false)}});
 modal.addEventListener('click',e=>{if(e.target===modal){const r=modal.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)modal.close()}});
 addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvent=e;render()});
-if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>toast('L’utilisation hors connexion n’a pas pu être préparée.'));
-addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')tick()});
+if('serviceWorker' in navigator){
+ const workers=navigator.serviceWorker;
+ let registration,checking=false,pending=null,reloading=false;
+ async function applyRelease(){
+  const safe=()=>view==='home'&&!draft&&!modal.open&&!confirmation.open&&!storageWarning&&document.visibilityState==='visible';
+  if(!pending||reloading||!safe())return;
+  reloading=true;
+  const snapshot=structuredClone(data);
+  try{
+   if(snapshot.events.length||snapshot.rosters?.length)await dbWrite(snapshot);
+   if(safe()&&snapshot.revision===data.revision){
+    sessionStorage.setItem('eps-applied-release',pending);
+    location.reload();return;
+   }
+  }catch{
+   pending=null;
+   toast('Mise à jour prête. Sauvegardez vos données avant de rouvrir l’application.');
+  }
+  reloading=false;
+ }
+ function identify(){workers.controller?.postMessage('release');}
+ workers.addEventListener('controllerchange',identify);
+ workers.addEventListener('message',event=>{
+  if(event.source!==workers.controller||event.data?.type!=='release')return;
+  const release=event.data.cache;
+  if(!/^tournoi-eps-v[0-9]+-[0-9]+$/.test(release)||release==='tournoi-eps-v248-20261217')return;
+  try{if(sessionStorage.getItem('eps-applied-release')===release)return;}catch{return;}
+  pending=release;
+  if(pending)applyRelease();
+ });
+ async function checkRelease(){
+  if(!registration||checking||document.visibilityState!=='visible')return;
+  checking=true;
+  try{await registration.update();identify();}catch{}finally{checking=false;}
+ }
+ workers.register('./sw.js',{updateViaCache:'none'}).then(reg=>{
+  registration=reg;identify();checkRelease();
+ }).catch(()=>toast('L’utilisation hors connexion n’a pas pu être préparée.'));
+ addEventListener('online',checkRelease);
+ addEventListener('pageshow',checkRelease);
+ document.addEventListener('visibilitychange',checkRelease);
+ setInterval(checkRelease,15*60*1000);
+ setInterval(()=>{if(pending)applyRelease()},3000);
+}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')tick()});
 setInterval(tick,250);restoreDB();render();
 
 document.addEventListener('focusin',e=>{if((e.target.matches?.('input[type=number]')||e.target.matches?.('[data-score-input]')))e.target.select?.()});
