@@ -670,3 +670,15 @@ test('Le classement permet de prolonger un championnat sur la même sauvegarde',
  assert.equal(r.run('E.allMatches(tourney()).filter(E.done).length'),6);
  assert.equal(r.run('tab'),'courts');
 });
+
+test('Une version prête est proposée, reportable et retrouvée depuis l’accueil',async()=>{
+ const r=runtime(),notice=r.node('update-notice');
+ notice.dataset={};
+ r.run("pendingRelease='tournoi-eps-v250-20261217';updateNotice()");
+ assert.match(notice.innerHTML,/Mettre à jour/);
+ await r.action('later-update');assert.equal(notice.hidden,true);
+ await r.action('check-update');assert.equal(notice.hidden,false);
+ await r.action('pick-activity',{id:'handball'});
+ assert.equal(r.run('updateBlocked()'),true);
+ assert.match(notice.innerHTML,/disabled/);
+});
