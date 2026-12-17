@@ -35,11 +35,124 @@ export function makeTeams(n){return Array.from({length:n},(_,i)=>({id:uid(),name
 function clock(ms){return {status:'ready',remaining:ms,deadline:null,alerts:[]}}
 function match(p,court,stage){return {id:p.id??uid(),a:ids(p.a),b:ids(p.b),courtId:court.id,sport:court.sport,pointLog:structuredClone(p.pointLog??[]),normalA:p.normalA??(p.scoreA?null:0),normalB:p.normalB??(p.scoreB?null:0),bonusA:p.bonusA??(p.scoreA?null:0),bonusB:p.bonusB??(p.scoreB?null:0),scoreA:p.scoreA??0,scoreB:p.scoreB??0,status:p.status??'scheduled',group:p.group??'',phase:p.phase??'',stage,track:p.track??null,clock:p.clock??null,tieBreak:p.tieBreak??null,reason:p.reason??null,groupPlayers:p.groupPlayers??null,originNumber:p.originNumber??null}}
 export function roundRobin(roster){const v=roster.slice();if(v.length%2)v.push(null);const out=[];for(let k=0;k<v.length-1;k++){const pairs=[];for(let i=0;i<v.length/2;i++){const a=v[i],b=v[v.length-1-i];if(a&&b)pairs.push({a:k%2?b:a,b:k%2?a:b})}out.push(pairs);v.splice(1,0,v.pop())}return out}
-function pack(pending,cap,last,index){cap=Math.min(cap,pending.length);let best=[];let visits=0;const ordered=pending.slice().sort((x,y)=>(Math.max(last.get(ids(x.a)[0])??-10,last.get(ids(x.b)[0])??-10)-Math.max(last.get(ids(y.a)[0])??-10,last.get(ids(y.b)[0])??-10)));
- const dfs=(at,picked,used)=>{if(++visits>4000)return false;if(picked.length>best.length)best=picked.slice();if(picked.length===cap)return true;if(ordered.length-at<cap-picked.length)return false;for(let i=at;i<ordered.length;i++){const p=ordered[i],who=[...ids(p.a),...ids(p.b)];if(who.some(id=>used.has(id)))continue;who.forEach(id=>used.add(id));picked.push(p);if(dfs(i+1,picked,used))return true;picked.pop();who.forEach(id=>used.delete(id))}return false};dfs(0,[],new Set());return best;
+// Record actual appearances, including matches pulled forward on independent courts.
+function participation(t){
+ const last=new Map(),played=new Map();
+ for(const [index,r] of t.rotations.entries()){
+  for(const m of r.matches){
+   if(m.status==='cancelled'||m.reason==='forfeit')continue;
+   for(const id of entrants(m)){
+    last.set(id,index);
+    played.set(id,(played.get(id)??0)+1);
+   }
+  }
+ }
+ return {last,played};
+}
+function pack(pending,cap,last,played,index){
+ cap=Math.min(cap,pending.length);let best=[];let visits=0;
+ const priority=new Map();
+ for(const p of pending){
+  const waits=entrants(p).map(id=>index-(last.get(id)??-1));
+  const load=entrants(p).reduce((sum,id)=>sum+(played.get(id)??0),0);
+  priority.set(p,Math.max(...waits)*4+Math.min(...waits)*2-load);
+ }
+ const ordered=pending.slice().sort((x,y)=>priority.get(y)-priority.get(x));
+ const dfs=(at,picked,used)=>{if(++visits>4000)return false;if(picked.length>best.length)best=picked.slice();if(picked.length===cap)return true;if(ordered.length-at<=best.length-picked.length)return false;for(let i=at;i<ordered.length;i++){const p=ordered[i],who=[...ids(p.a),...ids(p.b)];if(who.some(id=>used.has(id)))continue;who.forEach(id=>used.add(id));picked.push(p);if(dfs(i+1,picked,used))return true;picked.pop();who.forEach(id=>used.delete(id))}return false};dfs(0,[],new Set());return best;
+}
+// Interleave the circle schedules of separate pools, proportionally to their lengths.
+function staggeredRounds(pairs,capacity){
+ const groups=new Map();
+ for(const pair of pairs){
+  if(!groups.has(pair.group))groups.set(pair.group,[]);
+  groups.get(pair.group).push(pair);
+ }
+ const ordered=[];
+ for(const group of groups.values())group.forEach((pair,i)=>ordered.push({pair,position:(i+.5)/group.length}));
+ ordered.sort((a,b)=>a.position-b.position);
+ const rows=[];
+ for(let i=0;i<ordered.length;i+=capacity){
+  const row=ordered.slice(i,i+capacity).map(x=>x.pair);
+  const players=row.flatMap(entrants);
+  if(new Set(players).size!==players.length)return null;
+  rows.push(row);
+ }
+ return rows;
+}
+
+// Exchange independent fixtures only when the gaps between appearances improve.
+function spreadBreaks(rows,previous,offset){
+ const slots=new Map(),people=new Map();
+ for(const [i,row] of rows.entries())for(const pair of row){
+  const players=entrants(pair);people.set(pair,players);
+  for(const id of players){
+   if(!slots.has(id))slots.set(id,new Set());
+   slots.get(id).add(i);
+  }
+ }
+ // Long consecutive breaks matter more than several isolated rests.
+ const cost=n=>n**5;
+ function delta(id,from,to){
+  const times=slots.get(id);
+  if(times.has(to))return Infinity;
+  let left=from-1,right=from+1;
+  while(left>=0&&!times.has(left))left--;
+  while(right<rows.length&&!times.has(right))right++;
+  if(to<left||to>right){
+   let before=to-1,after=to+1;
+   while(before>=0&&!times.has(before))before--;
+   while(after<rows.length&&!times.has(after))after++;
+   if(before<0)before=(previous.get(id)??(offset-1))-offset;
+   if(left<0)left=(previous.get(id)??(offset-1))-offset;
+   return cost(right-left-1)-cost(from-left-1)-cost(right-from-1)
+     +cost(to-before-1)+cost(after-to-1)-cost(after-before-1);
+  }
+  if(left<0)left=(previous.get(id)??(offset-1))-offset;
+  return cost(to-left-1)+cost(right-to-1)-cost(from-left-1)-cost(right-from-1);
+ }
+ for(let pass=0;pass<4;pass++){
+  let changed=false;
+  for(let i=0;i<rows.length;i++)for(let j=i+1;j<Math.min(rows.length,i+8);j++){
+   for(const [a,x] of rows[i].entries())for(const [b,y] of rows[j].entries()){
+    const first=people.get(x),second=people.get(y);
+    let change=0;
+    for(const id of first)if(!second.includes(id))change+=delta(id,i,j);
+    if(!Number.isFinite(change))continue;
+    for(const id of second)if(!first.includes(id))change+=delta(id,j,i);
+    if(change>=0)continue;
+    for(const id of first)slots.get(id).delete(i);
+    for(const id of second)slots.get(id).delete(j);
+    for(const id of first)slots.get(id).add(j);
+    for(const id of second)slots.get(id).add(i);
+    rows[i][a]=y;rows[j][b]=x;changed=true;
+   }
+  }
+  if(!changed)break;
+ }
 }
 export function schedule(t,pairs,logical=null,stage=0){const courts=t.courts.filter(c=>c.available);if(!courts.length)throw Error('Il faut au moins un terrain disponible.');let batches=[];
- if(logical&&logical.every(r=>r.length<=courts.length))batches=logical.filter(r=>r.length);else{const pending=pairs.slice(),last=new Map();while(pending.length){const choice=pack(pending,courts.length,last,batches.length);if(!choice.length)throw Error('Rencontre invalide.');batches.push(choice);for(const p of choice){pending.splice(pending.indexOf(p),1);[...ids(p.a),...ids(p.b)].forEach(id=>last.set(id,batches.length))}}}
+ const {last,played}=participation(t),previous=new Map(last);
+ const participants=pairs.flatMap(entrants);
+ if(pairs.length&&pairs.length<=courts.length&&new Set(participants).size===participants.length)batches=[pairs];
+ else if(logical&&logical.every(r=>r.length<=courts.length))batches=logical.filter(r=>r.length);
+ else{
+  const staggered=(logical||pairs.every(p=>p.phase==='Poules'))?staggeredRounds(pairs,courts.length):null;
+  if(staggered)batches=staggered;
+  else{
+   const pending=pairs.slice();
+   while(pending.length){
+    const index=t.rotations.length+batches.length;
+    const choice=pack(pending,courts.length,last,played,index);
+    if(!choice.length)throw Error('Rencontre invalide.');
+    batches.push(choice);
+    for(const p of choice){
+     pending.splice(pending.indexOf(p),1);
+     for(const id of entrants(p)){last.set(id,index);played.set(id,(played.get(id)??0)+1);}
+    }
+   }
+  }
+  if(batches.length>1)spreadBreaks(batches,previous,t.rotations.length);
+ }
  const use=new Map();for(const b of batches){const available=courts.slice(0,b.length);const matches=b.map(p=>{available.sort((a,b)=>[...ids(p.a),...ids(p.b)].reduce((n,id)=>n+(use.get(id+'|'+a.id)??0)-(use.get(id+'|'+b.id)??0),0));const c=available.shift();[...ids(p.a),...ids(p.b)].forEach(id=>use.set(id+'|'+c.id,(use.get(id+'|'+c.id)??0)+1));return match(p,c,stage)});t.rotations.push({id:uid(),number:t.rotations.length+1,stage,matches,clock:clock(t.config.duration*1000)})}
 }
 export const COLLECTIVE_SPORTS=['handball','ultimate','basket','volley','futsal','rugby','football','custom'];
@@ -50,10 +163,10 @@ export function sportExposure(t){
 // Pairing balances playing time first; court assignment balances sports globally.
 function scheduleMultisport(t){
  let seed=21437;const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296};
- const courts=t.courts.filter(c=>c.available),n=t.teams.length,cap=Math.min(courts.length,Math.floor(n/2)),played=Array(n).fill(0),opponents=Array.from({length:n},()=>Array(n).fill(0)),slots=[];
+ const courts=t.courts.filter(c=>c.available),n=t.teams.length,cap=Math.min(courts.length,Math.floor(n/2)),played=Array(n).fill(0),lastPlayed=Array(n).fill(-1),opponents=Array.from({length:n},()=>Array(n).fill(0)),slots=[];
  for(let r=0;r<t.config.roundCount;r++){
-  const pool=Array.from({length:n},(_,i)=>({i,tie:random()})).sort((a,b)=>played[a.i]-played[b.i]||a.tie-b.tie).slice(0,cap*2).map(x=>x.i),pairs=[];
-  while(pool.length){const a=pool.shift();pool.sort((b,c)=>opponents[a][b]-opponents[a][c]);const b=pool.shift();opponents[a][b]++;opponents[b][a]++;played[a]++;played[b]++;pairs.push([a,b]);}
+  const pool=Array.from({length:n},(_,i)=>({i,tie:random()})).sort((a,b)=>played[a.i]-played[b.i]||lastPlayed[a.i]-lastPlayed[b.i]||a.tie-b.tie).slice(0,cap*2).map(x=>x.i),pairs=[];
+  while(pool.length){const a=pool.shift();pool.sort((b,c)=>opponents[a][b]-opponents[a][c]);const b=pool.shift();opponents[a][b]++;opponents[b][a]++;played[a]++;played[b]++;lastPlayed[a]=lastPlayed[b]=r;pairs.push([a,b]);}
   const row=Array.from({length:courts.length},(_,i)=>pairs[i]??null);slots.push(row);
  }
  const sports=[...new Set(courts.map(c=>c.sport))],sportIds=courts.map(c=>sports.indexOf(c.sport)),capacity=sports.map(s=>courts.filter(c=>c.sport===s).length/courts.length);
@@ -156,10 +269,14 @@ function pairSwiss(t,roster){const played=new Set(allMatches(t).filter(done).map
 function generateDynamic(t){const type=t.config.formula,stage=++t.engine.stage;let roster=t.teams.filter(x=>x.active).map(x=>x.id),pairs=[];if(roster.length<2){t.completed=true;return false}
  if(type==='double'){const losses=new Map(roster.map(id=>[id,0]));for(const m of allMatches(t)){const l=loser(m);if(m.status==='done'&&l)l.forEach(id=>losses.set(id,(losses.get(id)??0)+1))}roster=roster.filter(id=>losses.get(id)<2);if(roster.length===1){t.engine.placements[roster[0]]=1;t.completed=true;return false}const top=roster.filter(id=>losses.get(id)===0),bottom=roster.filter(id=>losses.get(id)===1);if(roster.length===2)pairs=[{a:roster[0],b:roster[1],phase:'Grande finale · 2 défaites éliminent'}];else for(const [list,title]of[[top,'Tableau principal'],[bottom,'Repêchage']]){for(let i=0;i+1<list.length;i+=2)pairs.push({a:list[i],b:list[i+1],phase:title})}}
  else {if(stage>t.config.roundCount){if(type==='ladder'){const last=t.rotations.filter(r=>r.stage===stage-1).flatMap(r=>r.matches).sort((a,b)=>t.courts.findIndex(c=>c.id===a.courtId)-t.courts.findIndex(c=>c.id===b.courtId));const order=[...last.flatMap(m=>[...(winner(m)??m.a),...(loser(m)??m.b)]),...t.engine.wait];order.forEach((id,i)=>t.engine.placements[id]=i+1)}t.completed=true;return false}
- if(type==='swiss'){roster=standings(t).filter(x=>x.active).map(x=>x.id);if(roster.length%2){const bye=roster.slice().sort((a,b)=>(t.engine.byes[a]??0)-(t.engine.byes[b]??0)||roster.indexOf(b)-roster.indexOf(a))[0];roster.splice(roster.indexOf(bye),1);t.engine.byes[bye]=(t.engine.byes[bye]??0)+1;t.engine.currentBye=bye}pairs=pairSwiss(t,roster)}
- else if(type==='americano'){const count=new Map();for(const m of allMatches(t))for(const side of[m.a,m.b])if(side.length===2){const key=side.slice().sort().join('|');count.set(key,(count.get(key)??0)+1)}const stats=standings(t),order=new Map(roster.map((id,i)=>[id,(i+stage)%roster.length]));roster.sort((a,b)=>(stats.find(x=>x.id===a)?.played??0)-(stats.find(x=>x.id===b)?.played??0)||order.get(a)-order.get(b));const selected=roster.slice(0,Math.min(Math.floor(roster.length/4),t.courts.filter(c=>c.available).length)*4);while(selected.length>=4){const a=selected.shift();selected.sort((b,c)=>(count.get([a,b].sort().join('|'))??0)-(count.get([a,c].sort().join('|'))??0));const b=selected.shift(),c=selected.shift();selected.sort((d,e)=>(count.get([c,d].sort().join('|'))??0)-(count.get([c,e].sort().join('|'))??0));pairs.push({a:[a,b],b:[c,selected.shift()],phase:'Americano'})}}
+ if(type==='swiss'){roster=standings(t).filter(x=>x.active).map(x=>x.id);if(roster.length%2){const {last}=participation(t);const bye=roster.slice().sort((a,b)=>(t.engine.byes[a]??0)-(t.engine.byes[b]??0)||(last.get(b)??-1)-(last.get(a)??-1)||roster.indexOf(b)-roster.indexOf(a))[0];roster.splice(roster.indexOf(bye),1);t.engine.byes[bye]=(t.engine.byes[bye]??0)+1;t.engine.currentBye=bye}pairs=pairSwiss(t,roster)}
+ else if(type==='americano'){const count=new Map();for(const m of allMatches(t))for(const side of[m.a,m.b])if(side.length===2){const key=side.slice().sort().join('|');count.set(key,(count.get(key)??0)+1)}const {played,last}=participation(t),order=new Map(roster.map((id,i)=>[id,(i+stage)%roster.length]));roster.sort((a,b)=>(played.get(a)??0)-(played.get(b)??0)||(last.get(a)??-1)-(last.get(b)??-1)||order.get(a)-order.get(b));const selected=roster.slice(0,Math.min(Math.floor(roster.length/4),t.courts.filter(c=>c.available).length)*4);while(selected.length>=4){const a=selected.shift();selected.sort((b,c)=>(count.get([a,b].sort().join('|'))??0)-(count.get([a,c].sort().join('|'))??0));const b=selected.shift(),c=selected.shift();selected.sort((d,e)=>(count.get([c,d].sort().join('|'))??0)-(count.get([c,e].sort().join('|'))??0));pairs.push({a:[a,b],b:[c,selected.shift()],phase:'Americano'})}}
  else {if(t.engine.order)roster=t.engine.order.filter(id=>team(t,id)?.active);const cap=Math.min(t.courts.filter(c=>c.available).length,Math.floor(roster.length/2));if(type==='king'&&stage>1){const prev=t.rotations.filter(r=>r.stage===stage-1).flatMap(r=>r.matches);const kings=prev.flatMap(m=>winner(m)??m.a);const out=prev.flatMap(m=>loser(m)??m.b);const queue=[...t.engine.wait,...out].filter(id=>team(t,id)?.active);for(let i=0;i<kings.length&&queue.length;i++)pairs.push({a:kings[i],b:queue.shift(),phase:'King / Queen'});while(pairs.length<cap&&queue.length>1)pairs.push({a:queue.shift(),b:queue.shift(),phase:'King / Queen'});t.engine.wait=queue}
- else{if(type==='ladder'&&stage>1){const prev=t.rotations.filter(r=>r.stage===stage-1).flatMap(r=>r.matches);const wins=prev.flatMap(m=>winner(m)??m.a),losses=prev.flatMap(m=>loser(m)??m.b);const next=[];if(wins.length)next.push(wins[0]);for(let i=1;i<wins.length;i++){next.push(wins[i]);next.push(losses[i-1])}if(losses.length)next.push(losses.at(-1));roster=[...next,...t.engine.wait].filter(id=>team(t,id)?.active);if(t.engine.wait.length){const rested=t.engine.wait.slice();roster=roster.filter(id=>!rested.includes(id));roster.splice(Math.max(0,cap*2-rested.length),0,...rested)}t.engine.order=roster}for(let i=0;i<cap*2;i+=2)pairs.push({a:roster[i],b:roster[i+1],phase:type==='ladder'?'Montante-descendante':'King / Queen'});t.engine.wait=roster.slice(cap*2)}}}
+ else{if(type==='ladder'&&stage>1){const prev=t.rotations.filter(r=>r.stage===stage-1).flatMap(r=>r.matches);const wins=prev.flatMap(m=>winner(m)??m.a),losses=prev.flatMap(m=>loser(m)??m.b);const next=[];if(wins.length)next.push(wins[0]);for(let i=1;i<wins.length;i++){next.push(wins[i]);next.push(losses[i-1])}if(losses.length)next.push(losses.at(-1));roster=[...next,...t.engine.wait].filter(id=>team(t,id)?.active);if(t.engine.wait.length){
+  const {played,last}=participation(t);
+  const selected=new Set(roster.slice().sort((a,b)=>(played.get(a)??0)-(played.get(b)??0)||(last.get(a)??-1)-(last.get(b)??-1)).slice(0,cap*2));
+  roster=[...roster.filter(id=>selected.has(id)),...roster.filter(id=>!selected.has(id))];
+ }t.engine.order=roster}for(let i=0;i<cap*2;i+=2)pairs.push({a:roster[i],b:roster[i+1],phase:type==='ladder'?'Montante-descendante':'King / Queen'});t.engine.wait=roster.slice(cap*2)}}}
  if(!pairs.length){t.completed=true;return false}schedule(t,pairs,null,stage);checkpoint(t);return true;
 }
 export function canReturn(t){
@@ -287,7 +404,28 @@ export function waitingMatches(t){
  const busy=new Set(current(t).matches.filter(m=>!done(m)).flatMap(m=>[...entrants(m),...(t.config.referees?(m.refereeIds??[m.refereeId]).filter(Boolean):[])]));
  const courts=t.courts.filter(c=>c.available&&!current(t).matches.some(m=>m.courtId===c.id&&!done(m)));
  const heads=new Map();if(respectsCourtPlan(t))for(const r of t.rotations.slice(t.roundIndex+1))for(const m of r.matches)if(m.status==='scheduled'&&!heads.has(m.courtId))heads.set(m.courtId,m.id);
- return t.rotations.slice(t.roundIndex+1).flatMap(rotation=>rotation.matches.filter(m=>m.status==='scheduled'&&(!playingFirstLeg||m.phase!=='Retour')&&m.stage===current(t).stage&&entrants(m).every(id=>team(t,id)?.active)).map(match=>{const ready=entrants(match).every(id=>!busy.has(id))&&(!respectsCourtPlan(t)||heads.get(match.courtId)===match.id);return {match,rotation,ready,courts:ready?courts.filter(c=>(!t.config.multisport||c.sport===match.sport)&&(!respectsCourtPlan(t)||c.id===match.courtId)):[]};}));
+ const entries=t.rotations.slice(t.roundIndex+1).flatMap(rotation=>rotation.matches.filter(m=>m.status==='scheduled'&&(!playingFirstLeg||m.phase!=='Retour')&&m.stage===current(t).stage&&entrants(m).every(id=>team(t,id)?.active)).map(match=>{const ready=entrants(match).every(id=>!busy.has(id))&&(!respectsCourtPlan(t)||heads.get(match.courtId)===match.id);return {match,rotation,ready,courts:ready?courts.filter(c=>(!t.config.multisport||c.sport===match.sport)&&(!respectsCourtPlan(t)||c.id===match.courtId)):[]};}));
+ if(respectsCourtPlan(t))return entries;
+ const last=new Map(),played=new Map();
+ let order=0;
+ for(const r of t.rotations.slice(0,t.roundIndex+1)){
+  for(const m of r.matches){
+   if(m.status!=='done'||m.reason==='forfeit')continue;
+   for(const id of entrants(m)){
+    played.set(id,(played.get(id)??0)+1);
+    last.set(id,order);
+   }
+   order++;
+  }
+ }
+ const priority=new Map();
+ for(const entry of entries){
+  const players=entrants(entry.match);
+  const waits=players.map(id=>order-(last.get(id)??-1));
+  const games=players.reduce((sum,id)=>sum+(played.get(id)??0),0);
+  priority.set(entry,Math.max(...waits)+Math.min(...waits)-games*t.courts.length);
+ }
+ return entries.sort((a,b)=>priority.get(b)-priority.get(a));
 }
 // Suggestions are previews only: each free court gets distinct, available participants.
 export function courtSuggestions(t){
@@ -308,7 +446,8 @@ export function pullNextMatch(t,courtId,now=Date.now()){const next=nextAvailable
 export function setOpeningRound(t,pairs){
  if(!['rr','pools','poolfinal'].includes(t.config.formula))throw Error('Le choix de la première rotation est disponible en championnat et en poules.');
  if(t.roundIndex||allMatches(t).some(m=>m.status!=='scheduled'||m.scoreA||m.scoreB))throw Error('La première rotation se choisit avant le début du tournoi.');
- const all=allMatches(t),used=new Set(),courts=new Set(),opening=[];
+ const all=allMatches(t).filter(m=>m.phase!=='Retour'),used=new Set(),courts=new Set(),opening=[];
+ const rebuildReturn=all.length!==allMatches(t).length;
  for(const pair of pairs){if(!pair.a&&!pair.b)continue;const c=t.courts[pair.courtNumber-1];if(!c?.available||courts.has(c.id)||!pair.a||!pair.b||pair.a===pair.b||used.has(pair.a)||used.has(pair.b))throw Error('Choisissez deux participants différents par terrain, une seule fois chacun.');
   const m=all.find(m=>m.a.length===1&&m.b.length===1&&entrants(m).includes(pair.a)&&entrants(m).includes(pair.b));if(!m)throw Error('Ces participants ne peuvent pas se rencontrer dans cette formule ou cette poule.');opening.push({...m,a:[pair.a],b:[pair.b],courtId:c.id});used.add(pair.a);used.add(pair.b);courts.add(c.id);
  }
@@ -316,14 +455,15 @@ export function setOpeningRound(t,pairs){
  const first={...t.rotations[0],matches:opening},selected=new Set(opening.map(m=>m.id));
  // A complete opening matching can be a round of an optimal round robin.
  // Relabel the circle schedule rather than greedily adding avoidable rotations.
- if(t.config.formula==='rr'&&opening.length===Math.floor(t.teams.length/2)){
+ if(t.config.formula==='rr'&&opening.length===Math.min(t.courts.filter(c=>c.available).length,Math.floor(t.teams.length/2))){
   const size=t.teams.length+(t.teams.length%2),order=Array(size).fill(null);
   opening.forEach((m,i)=>{order[i]=m.a[0];order[size-1-i]=m.b[0];});
   const rest=t.teams.map(x=>x.id).filter(id=>!used.has(id));for(let i=0;i<size&&rest.length;i++)if(!order[i])order[i]=rest.shift();
-  const lookup=new Map(all.map(m=>[entrants(m).slice().sort().join('|'),m])),logical=roundRobin(order).slice(1).map(row=>row.map(p=>lookup.get([p.a,p.b].sort().join('|'))));
-  t.rotations=[first];if(logical.length)schedule(t,logical.flat(),logical,0);return t;
+  const lookup=new Map(all.map(m=>[entrants(m).slice().sort().join('|'),m])),rounds=roundRobin(order);rounds[0].splice(0,opening.length);
+  const logical=rounds.filter(row=>row.length).map(row=>row.map(p=>lookup.get([p.a,p.b].sort().join('|'))));
+  t.rotations=[first];if(logical.length)schedule(t,logical.flat(),logical,0);if(rebuildReturn)appendReturn(t);return t;
  }
- const remaining=all.filter(m=>!selected.has(m.id));t.rotations=[first];if(remaining.length)schedule(t,remaining,null,0);return t;
+ const remaining=all.filter(m=>!selected.has(m.id));t.rotations=[first];if(remaining.length)schedule(t,remaining,null,0);if(rebuildReturn)appendReturn(t);return t;
 }
 function balanceFinalMatches(t){
  const ids=t.teams.filter(x=>x.active).map(x=>x.id);if(ids.length<2)return false;const counts=new Map(ids.map(id=>[id,allMatches(t).filter(m=>m.phase!=='Poules'&&m.status!=='cancelled'&&entrants(m).includes(id)).length]));
@@ -334,7 +474,7 @@ function balanceFinalMatches(t){
 const MELEE_ROUNDS={
  6:[[[1,2,3],[4,5,6]],[[1,4,5],[2,3,6]],[[1,2,6],[3,4,5]],[[1,3,5],[2,4,6]],[[1,4,6],[2,3,5]]],
  7:[[[1,2,3],[4,5,6]],[[7,1,4],[2,3,5]],[[6,7,2],[3,4,1]],[[5,6,1],[4,7,3]],[[2,4,5],[6,1,7]],[[3,5,7],[1,2,6]],[[3,4,6],[2,5,7]]],
- 8:[[[1,2,3],[4,5,6]],[[7,8,1],[2,3,4]],[[5,6,7],[8,1,2]],[[3,4,5],[6,7,8]],[[1,4,7],[2,5,8]],[[2,3,6],[1,5,7]],[[4,6,8],[2,3,7]]]
+ 8:[[[1,2,3],[4,5,6]],[[7,8,1],[2,3,4]],[[5,6,7],[8,1,2]],[[3,4,5],[6,7,8]],[[1,4,7],[2,5,8]],[[2,3,6],[1,5,7]],[[1,3,8],[4,5,6]],[[4,6,8],[2,3,7]]]
 };
 function scheduleMelee(t){
  if(!COLLECTIVE_SPORTS.includes(t.config.sport)||t.teams.length<6)throw Error('La rotation individuelle nécessite au moins 6 élèves dans un sport collectif.');
@@ -350,8 +490,8 @@ function scheduleMelee(t){
  t.engine.groups=groups;
  t.config.poolCount=groups.length;
  t.config.poolSizes=groups.map(g=>g.ids.length);
- const played=new Map(t.teams.map(x=>[x.id,0])),mates=new Map();for(let r=0;r<t.config.roundCount;r++){const matches=groups.map((g,i)=>{const standard=MELEE_ROUNDS[g.ids.length];let a,b;if(standard){const row=standard[r%standard.length];a=row[0].map(n=>g.ids[n-1]);b=row[1].map(n=>g.ids[n-1]);}else{const roster=g.ids.slice().sort((a,b)=>played.get(a)-played.get(b)||((g.ids.indexOf(a)+r)%g.ids.length)-((g.ids.indexOf(b)+r)%g.ids.length)).slice(0,6),comb=[];for(let j=1;j<5;j++)for(let k=j+1;k<6;k++){const side=[roster[0],roster[j],roster[k]],other=roster.filter(id=>!side.includes(id)),cost=[side,other].reduce((sum,s)=>sum+s.reduce((n,id,x)=>n+s.slice(x+1).reduce((v,p)=>v+(mates.get([id,p].sort().join('|'))??0),0),0),0);comb.push({side,other,cost});}comb.sort((a,b)=>a.cost-b.cost);a=comb[0].side;b=comb[0].other;}
-  for(const side of[a,b])for(const [j,id]of side.entries()){played.set(id,played.get(id)+1);for(const p of side.slice(j+1)){const key=[id,p].sort().join('|');mates.set(key,(mates.get(key)??0)+1);}}return match({a,b,group:g.name,groupPlayers:g.ids,phase:'À la mêlée'},t.courts[i],0);});t.rotations.push({id:uid(),number:r+1,stage:0,matches,clock:clock(t.config.duration*1000)});}
+ const lastPlayed=new Map(),played=new Map(t.teams.map(x=>[x.id,0])),mates=new Map();for(let r=0;r<t.config.roundCount;r++){const matches=groups.map((g,i)=>{const standard=MELEE_ROUNDS[g.ids.length];let a,b;if(standard){const row=standard[r%standard.length];a=row[0].map(n=>g.ids[n-1]);b=row[1].map(n=>g.ids[n-1]);}else{const roster=g.ids.slice().sort((a,b)=>played.get(a)-played.get(b)||(lastPlayed.get(a)??-1)-(lastPlayed.get(b)??-1)).slice(0,6),comb=[];for(let j=1;j<5;j++)for(let k=j+1;k<6;k++){const side=[roster[0],roster[j],roster[k]],other=roster.filter(id=>!side.includes(id)),cost=[side,other].reduce((sum,s)=>sum+s.reduce((n,id,x)=>n+s.slice(x+1).reduce((v,p)=>v+(mates.get([id,p].sort().join('|'))??0),0),0),0);comb.push({side,other,cost});}comb.sort((a,b)=>a.cost-b.cost);a=comb[0].side;b=comb[0].other;}
+  for(const side of[a,b])for(const [j,id]of side.entries()){lastPlayed.set(id,r);played.set(id,played.get(id)+1);for(const p of side.slice(j+1)){const key=[id,p].sort().join('|');mates.set(key,(mates.get(key)??0)+1);}}return match({a,b,group:g.name,groupPlayers:g.ids,phase:'À la mêlée'},t.courts[i],0);});t.rotations.push({id:uid(),number:r+1,stage:0,matches,clock:clock(t.config.duration*1000)});}
 }
 
 // Persistent wall-clock cycle. Reported scores are never invented to advance a schedule.

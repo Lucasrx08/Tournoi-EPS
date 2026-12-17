@@ -78,3 +78,34 @@ test('Finales programmées avant le championnat aller-retour, sans petite finale
  assert.ok(t.completed);assert.equal(E.allMatches(t).length,23);
  assert.equal(E.standings(t)[0].id,E.current(t).matches[0].b[0]);
 });
+
+function checkBreaks(t,limit){
+ const counts=new Map(t.teams.map(x=>[x.id,0])),waits=new Map(counts);
+ for(const row of t.rotations){
+  const active=row.matches.flatMap(E.entrants);
+  assert.equal(new Set(active).size,active.length);
+  for(const id of counts.keys()){
+   if(active.includes(id)){counts.set(id,counts.get(id)+1);waits.set(id,0);}
+   else waits.set(id,waits.get(id)+1);
+  }
+  assert.ok(Math.max(...waits.values())<=limit);
+  assert.ok(Math.max(...counts.values())-Math.min(...counts.values())<=1);
+ }
+}
+test('Temps de pratique : championnat et poules, repos répartis dès le début',()=>{
+ for(const [n,c,p,limit] of [[10,3,1,1],[24,4,1,3],[30,5,1,3],[28,4,4,4],[21,3,3,4]]){
+  const t=make({courtCount:c,formula:p===1?'rr':'pools',poolCount:p},n);
+  checkBreaks(t,limit);
+  assert.equal(t.rotations.length,Math.ceil(n*(n/p-1)/(2*c)));
+ }
+});
+test('Rotation des places de repos en montante, en double et à la mêlée',()=>{
+ for(const [formula,n,c,limit] of [['ladder',16,3,2],['americano',19,2,2],['melee',8,1,1],['melee',17,1,2]]){
+  const t=make({formula,sport:formula==='americano'?'badminton':'handball',courtCount:c,roundCount:16,endMode:'free'},n);
+  while(!t.completed){
+   for(const m of E.current(t).matches)E.correctScore(t,m.id,3,1);
+   E.advance(t);
+  }
+  checkBreaks(t,limit);
+ }
+});
